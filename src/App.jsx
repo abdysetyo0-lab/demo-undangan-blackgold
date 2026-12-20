@@ -21,6 +21,9 @@ import {
   XCircle,
   Clock,
   Image as ImageIcon,
+  Trash2,
+  ExternalLink,
+  Link2,
 } from 'lucide-react';
 
 // Komponen ikon Instagram custom (SVG) agar aman dari perubahan versi lucide-react
@@ -238,6 +241,26 @@ const undanganData = {
 
 /**
  * ============================================================================
+ * HELPER SALIN TEKS KE CLIPBOARD (AMAN DI SEMUA BROWSER HP & LAPTOP)
+ * ============================================================================
+ */
+async function salinTeksKeClipboard(teks) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(teks);
+  } else {
+    const textArea = document.createElement('textarea');
+    textArea.value = teks;
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-9999px';
+    document.body.appendChild(textArea);
+    textArea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textArea);
+  }
+}
+
+/**
+ * ============================================================================
  * FUNGSI SUBMIT UCAPAN TERPISAH (SIAP INTEGRASI GOOGLE APPS SCRIPT / DATABASE)
  * ============================================================================
  */
@@ -427,14 +450,14 @@ function OrnateDivider() {
 
 // Partikel Debu Emas Melayang (z-[55] agar muncul di atas cover & isi undangan tanpa menghalangi klik)
 const DUST_PARTICLES = [
-  { left: '8%', size: 3, duration: 11, delay: 0 },
-  { left: '19%', size: 2, duration: 14, delay: 2 },
-  { left: '31%', size: 3.5, duration: 12, delay: 4 },
-  { left: '44%', size: 2.5, duration: 15, delay: 1 },
-  { left: '57%', size: 3, duration: 10, delay: 3 },
-  { left: '70%', size: 2, duration: 13, delay: 5 },
-  { left: '82%', size: 3, duration: 11, delay: 2.5 },
-  { left: '91%', size: 2.5, duration: 14, delay: 0.8 },
+  { left: '8%', size: 3, duration: 11, delay: -2 },
+  { left: '19%', size: 2.5, duration: 14, delay: -6 },
+  { left: '31%', size: 3.5, duration: 12, delay: -4 },
+  { left: '44%', size: 2.5, duration: 15, delay: -9 },
+  { left: '57%', size: 3, duration: 10, delay: -3 },
+  { left: '70%', size: 2.5, duration: 13, delay: -7 },
+  { left: '82%', size: 3.5, duration: 11, delay: -5 },
+  { left: '91%', size: 2.5, duration: 14, delay: -1 },
 ];
 
 function GoldDustParticles() {
@@ -531,10 +554,323 @@ function createRomanticPianoEngine() {
 
 /**
  * ============================================================================
+ * 5. HALAMAN KHUSUS PEMBUAT LINK NAMA TAMU (AKSES VIA `?kirim=1`)
+ * Memudahkan klien membuat link unik dan mengirim undangan ke banyak tamu via WA.
+ * ============================================================================
+ */
+function GeneratorLinkTamu({ showToast }) {
+  const pasangan = `${undanganData.mempelai.panggilanWanita} & ${undanganData.mempelai.panggilanPria}`;
+
+  // Ambil alamat domain website secara otomatis agar selalu klop di link klien mana pun
+  const baseUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://demo-undangan-blackgold.vercel.app/';
+
+  // Preset teks pengantar WhatsApp (kode [NAMA] dan [LINK] otomatis diganti sistem)
+  const TEMPLATE_FORMAL = `Kepada Yth.\nBapak/Ibu/Saudara/i *[NAMA]*\nDi tempat\n\nAssalamu'alaikum Wr. Wb.\n\nTanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:\n\n*${pasangan}*\nHari/Tanggal: ${undanganData.tanggalTampil}\n\nInfo lengkap & lokasi acara dapat diakses melalui tautan berikut:\n[LINK]\n\nMerupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.\n\nTerima kasih.\nWassalamu'alaikum Wr. Wb.`;
+
+  const TEMPLATE_SANTAI = `Halo *[NAMA]*! ✨\n\nInsyaAllah kami (*${pasangan}*) akan melangsungkan pernikahan pada *${undanganData.tanggalTampil}*.\n\nYuk intip detail acara dan lokasinya di undangan digital kami:\n[LINK]\n\nBesar harapan kami kamu bisa hadir meramaikan hari bahagia kami ya. Mohon doa restunya! 🙏💛`;
+
+  // State input daftar nama tamu (1 baris = 1 nama)
+  const [daftarTeksTamu, setDaftarTeksTamu] = useState(
+    'Bapak Raka & Keluarga\nMbak Sinta\nMas Budi Santoso'
+  );
+  const [gayaTeks, setGayaTeks] = useState('formal');
+  const [templatePesan, setTemplatePesan] = useState(TEMPLATE_FORMAL);
+
+  // Simpan status tamu yang sudah dikirimi/disalin di localStorage agar tidak lupa
+  const STORAGE_SENT_KEY = 'abdysetyo_tamu_terkirim_v1';
+  const [sudahDikirim, setSudahDikirim] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_SENT_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Ubah isi textarea menjadi array nama tamu yang bersih dari baris kosong
+  const daftarTamu = daftarTeksTamu
+    .split('\n')
+    .map((baris) => baris.trim())
+    .filter((baris) => baris.length > 0);
+
+  // Buat link unik per tamu (`?to=Nama+Tamu`)
+  const buatLinkTamu = (nama) => {
+    const encoded = encodeURIComponent(nama).replace(/%20/g, '+');
+    return `${baseUrl}?to=${encoded}`;
+  };
+
+  // Gabungkan nama tamu dan link unik ke dalam template pesan WhatsApp
+  const buatPesanLengkap = (nama) => {
+    const link = buatLinkTamu(nama);
+    return templatePesan
+      .replace(/\[NAMA\]/g, nama)
+      .replace(/\[LINK\]/g, link);
+  };
+
+  // Tandai tamu sudah dikirimi pesan
+  const tandaiTerkirim = (nama) => {
+    const next = { ...sudahDikirim, [nama]: true };
+    setSudahDikirim(next);
+    try {
+      localStorage.setItem(STORAGE_SENT_KEY, JSON.stringify(next));
+    } catch {
+      // Abaikan jika browser membatasi localStorage
+    }
+  };
+
+  // Ganti preset gaya bahasa
+  const pilihGaya = (mode) => {
+    setGayaTeks(mode);
+    setTemplatePesan(mode === 'formal' ? TEMPLATE_FORMAL : TEMPLATE_SANTAI);
+    showToast(
+      mode === 'formal'
+        ? 'Template diubah ke Formal Islami'
+        : 'Template diubah ke Santai & Akrab'
+    );
+  };
+
+  // Handler salin teks lengkap / link saja
+  const handleSalin = async (nama, hanyaLink = false) => {
+    try {
+      const teks = hanyaLink ? buatLinkTamu(nama) : buatPesanLengkap(nama);
+      await salinTeksKeClipboard(teks);
+      tandaiTerkirim(nama);
+      showToast(
+        hanyaLink
+          ? `Link untuk ${nama} disalin!`
+          : `Pesan undangan ${nama} disalin!`
+      );
+    } catch {
+      showToast('Gagal menyalin otomatis. Silakan salin manual.');
+    }
+  };
+
+  // Handler tombol Kirim WA langsung
+  const handleKirimWa = (nama) => {
+    tandaiTerkirim(nama);
+    const pesan = buatPesanLengkap(nama);
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(pesan)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  // Hitung berapa tamu pada daftar saat ini yang sudah ditandai terkirim
+  const jumlahTerkirim = daftarTamu.filter((n) => sudahDikirim[n]).length;
+
+  return (
+    <div className="relative z-10 max-w-[460px] mx-auto min-h-screen bg-[#0B0B0D] text-[#F5F0E6] font-sans-luxury shadow-2xl sm:border-x sm:border-[#D4AF37]/25 px-5 py-8 pb-16">
+      {/* Header Halaman Generator */}
+      <div className="text-center relative">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1A1F] border border-[#D4AF37]/40 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#F3E5AB]">
+          <Sparkles className="w-3 h-3 text-[#D4AF37]" />
+          <span>{undanganData.brandPembuat}</span>
+        </span>
+        <h1 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] mt-3">
+          Pembuat Link Nama Tamu
+        </h1>
+        <p className="text-xs text-[#CFC6B4] mt-1">
+          Undangan Pernikahan <span className="text-[#F3E5AB] font-semibold">{pasangan}</span>
+        </p>
+
+        {/* Tombol Cepat Kembali ke Tampilan Undangan */}
+        <a
+          href={baseUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#141417] hover:bg-[#D4AF37] border border-[#D4AF37]/45 text-[11px] font-semibold text-[#F3E5AB] hover:text-[#0B0B0D] transition"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>Lihat Tampilan Undangan</span>
+        </a>
+      </div>
+
+      <OrnateDivider />
+
+      {/* Langkah 1: Kotak Input Daftar Nama Tamu */}
+      <div className="bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-2xl p-4 space-y-3 shadow-xl">
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs font-bold text-[#F3E5AB] flex items-center gap-1.5">
+            <Users className="w-4 h-4 text-[#D4AF37]" />
+            <span>1. Daftar Nama Tamu</span>
+          </label>
+          {daftarTeksTamu.trim() !== '' && (
+            <button
+              type="button"
+              onClick={() => setDaftarTeksTamu('')}
+              className="inline-flex items-center gap-1 text-[10px] text-rose-300 hover:text-rose-200 transition"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Bersihkan</span>
+            </button>
+          )}
+        </div>
+        <p className="text-[11px] text-[#CFC6B4] leading-relaxed">
+          Ketik atau <span className="italic">paste</span> daftar tamu di bawah ini. Pisahkan tiap nama dengan baris baru (tekan <span className="text-[#F3E5AB] font-semibold">Enter</span>).
+        </p>
+        <textarea
+          rows="5"
+          value={daftarTeksTamu}
+          onChange={(e) => setDaftarTeksTamu(e.target.value)}
+          placeholder={'Contoh:\nBapak Raka & Keluarga\nMbak Sinta\nMas Budi Santoso'}
+          className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/35 text-xs text-[#F5F0E6] placeholder:text-[#CFC6B4]/40 focus:outline-none focus:border-[#D4AF37] leading-relaxed"
+        />
+      </div>
+
+      {/* Langkah 2: Pilihan & Edit Kata Pengantar WhatsApp */}
+      <div className="mt-4 bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-2xl p-4 space-y-3 shadow-xl">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <span className="text-xs font-bold text-[#F3E5AB] flex items-center gap-1.5">
+            <MessageCircle className="w-4 h-4 text-[#D4AF37]" />
+            <span>2. Kata Pengantar WA</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => pilihGaya('formal')}
+              className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition ${
+                gayaTeks === 'formal'
+                  ? 'bg-[#D4AF37] text-[#0B0B0D] border-[#F3E5AB]'
+                  : 'bg-[#0B0B0D] text-[#CFC6B4] border-[#D4AF37]/30 hover:text-[#F3E5AB]'
+              }`}
+            >
+              Formal Islami
+            </button>
+            <button
+              type="button"
+              onClick={() => pilihGaya('santai')}
+              className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition ${
+                gayaTeks === 'santai'
+                  ? 'bg-[#D4AF37] text-[#0B0B0D] border-[#F3E5AB]'
+                  : 'bg-[#0B0B0D] text-[#CFC6B4] border-[#D4AF37]/30 hover:text-[#F3E5AB]'
+              }`}
+            >
+              Santai / Akrab
+            </button>
+          </div>
+        </div>
+        <p className="text-[10px] text-[#CFC6B4]/80">
+          Jangan hapus kode <span className="text-[#F3E5AB] font-mono">[NAMA]</span> dan{' '}
+          <span className="text-[#F3E5AB] font-mono">[LINK]</span> karena otomatis diganti sistem.
+        </p>
+        <textarea
+          rows="6"
+          value={templatePesan}
+          onChange={(e) => setTemplatePesan(e.target.value)}
+          className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/35 text-[11px] text-[#F5F0E6] focus:outline-none focus:border-[#D4AF37] leading-relaxed"
+        />
+      </div>
+
+      {/* Langkah 3: Daftar Hasil Link Tamu Siap Kirim */}
+      <div className="mt-6">
+        <div className="flex items-center justify-between mb-3 px-1">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#F3E5AB]">
+            3. Daftar Siap Kirim ({daftarTamu.length} Tamu)
+          </h2>
+          {daftarTamu.length > 0 && (
+            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 font-semibold">
+              {jumlahTerkirim}/{daftarTamu.length} Terkirim
+            </span>
+          )}
+        </div>
+
+        {daftarTamu.length === 0 ? (
+          <div className="bg-[#141417] border border-dashed border-[#D4AF37]/30 rounded-2xl p-6 text-center text-xs text-[#CFC6B4]/75">
+            Belum ada nama tamu. Silakan ketik minimal 1 nama pada kotak di atas.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {daftarTamu.map((nama, idx) => {
+              const linkTamu = buatLinkTamu(nama);
+              const isSent = Boolean(sudahDikirim[nama]);
+              return (
+                <div
+                  key={`${nama}-${idx}`}
+                  className={`rounded-2xl p-4 border shadow-lg transition ${
+                    isSent
+                      ? 'bg-[#141A16] border-emerald-600/45'
+                      : 'bg-[#1A1A1F] border-[#D4AF37]/35'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#F3E5AB] break-words">
+                        {idx + 1}. {nama}
+                      </p>
+                      <p className="text-[10px] text-[#CFC6B4]/70 truncate mt-0.5 font-mono">
+                        {linkTamu}
+                      </p>
+                    </div>
+                    {isSent && (
+                      <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/50 text-[10px] font-semibold">
+                        <Check className="w-3 h-3" />
+                        <span>Terkirim</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* 3 Tombol Aksi: Kirim WA, Salin Pesan, Salin Link */}
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleKirimWa(nama)}
+                      className="btn-gold-foil py-2 px-2 rounded-xl text-[#0B0B0D] text-[11px] font-bold flex items-center justify-center gap-1 shadow-md active:scale-[0.98] transition"
+                    >
+                      <Send className="w-3 h-3 relative z-10" />
+                      <span className="relative z-10">Kirim WA</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSalin(nama, false)}
+                      className="py-2 px-2 rounded-xl bg-[#0B0B0D] hover:bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#F3E5AB] text-[11px] font-semibold flex items-center justify-center gap-1 transition"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Salin Teks</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSalin(nama, true)}
+                      className="py-2 px-2 rounded-xl bg-[#0B0B0D] hover:bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#CFC6B4] hover:text-[#F3E5AB] text-[11px] font-semibold flex items-center justify-center gap-1 transition"
+                    >
+                      <Link2 className="w-3 h-3" />
+                      <span>Salin Link</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Footer Kecil Generator */}
+      <p className="mt-8 text-center text-[10px] text-[#CFC6B4]/55">
+        Tools eksklusif klien dari{' '}
+        <span className="text-[#F3E5AB] font-semibold">{undanganData.brandPembuat}</span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * ============================================================================
  * KOMPONEN UTAMA APLIKASI UNDANGAN DIGITAL (LUXURY BLACK & GOLD)
  * ============================================================================
  */
 export default function App() {
+  // Deteksi otomatis apakah URL sedang membuka halaman pembuat link tamu (`?kirim=1`)
+  const [isGeneratorMode] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.has('kirim');
+    } catch {
+      return false;
+    }
+  });
+
   // State buka/tutup cover pembuka (mengunci scroll saat false)
   const [isOpened, setIsOpened] = useState(false);
 
@@ -601,7 +937,7 @@ export default function App() {
       const params = new URLSearchParams(window.location.search);
       const toParam = params.get('to');
       if (toParam && toParam.trim() !== '') {
-        const cleanName = decodeURIComponent(toParam.replace(/\+/g, ' ')).trim();
+        const cleanName = toParam.trim();
         setNamaTamu(cleanName);
         setFormNama(cleanName);
       }
@@ -622,13 +958,17 @@ export default function App() {
     }
   }, []);
 
-  // 2. Kunci scroll halaman selama cover pembuka belum diklik
+  // 2. Kunci scroll halaman selama cover pembuka belum diklik (kecuali di mode Generator)
   useEffect(() => {
+    if (isGeneratorMode) {
+      document.body.style.overflow = '';
+      return;
+    }
     document.body.style.overflow = isOpened ? '' : 'hidden';
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isOpened]);
+  }, [isOpened, isGeneratorMode]);
 
   // 3. Hitung mundur real-time menuju hari H
   useEffect(() => {
@@ -712,18 +1052,7 @@ export default function App() {
   // 7. Salin Nomor Rekening / E-Wallet
   const handleCopyRekening = async (id, nomorRaw) => {
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(nomorRaw);
-      } else {
-        const textArea = document.createElement('textarea');
-        textArea.value = nomorRaw;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-9999px';
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textArea);
-      }
+      await salinTeksKeClipboard(nomorRaw);
       setCopiedId(id);
       showToast('Nomor rekening berhasil disalin!');
       setTimeout(() => setCopiedId(null), 2000);
@@ -895,853 +1224,860 @@ export default function App() {
         }}
       />
 
-      {/* Elemen Audio Latar Tersembunyi (langsung putar /perfect.mp3) */}
-      <audio ref={audioRef} src={undanganData.musik.src} loop preload="none" />
+      {/* JIKA URL MENGANDUNG `?kirim=1`, TAMPILKAN HALAMAN GENERATOR LINK TAMU */}
+      {isGeneratorMode ? (
+        <GeneratorLinkTamu showToast={showToast} />
+      ) : (
+        <>
+          {/* Elemen Audio Latar Tersembunyi (langsung putar /perfect.mp3) */}
+          <audio ref={audioRef} src={undanganData.musik.src} loop preload="none" />
 
-      {/* Partikel Debu Emas Melayang (z-[55]) */}
-      <GoldDustParticles />
+          {/* Partikel Debu Emas Melayang (z-[55]) */}
+          <GoldDustParticles />
 
-      {/* =====================================================================
-          FRAME MOBILE-FIRST (MAX 430PX DI DESKTOP DENGAN BINGKAI EMAS)
-      ===================================================================== */}
-      <div className="relative z-10 max-w-[430px] mx-auto min-h-screen bg-[#0B0B0D] text-[#F5F0E6] font-sans-luxury shadow-2xl sm:border-x sm:border-[#D4AF37]/25 overflow-x-hidden">
-        {/* Tombol Demo Ganti Mode Paket (Dengan Foto / Tanpa Foto) */}
-        {undanganData.tampilkanDemoToggle && (
-          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-full max-w-[430px] px-3 pointer-events-none flex items-center">
-            <button
-              type="button"
-              onClick={() => {
-                setPakaiFoto((prev) => !prev);
-                showToast(
-                  !pakaiFoto
-                    ? 'Mode Demo: Paket Dengan Foto'
-                    : 'Mode Demo: Paket Tanpa Foto'
-                );
-              }}
-              className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-[#141417]/90 hover:bg-[#1A1A1F] text-[#F3E5AB] backdrop-blur-md border border-[#D4AF37]/45 shadow-lg transition"
-            >
-              <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>Mode: {pakaiFoto ? 'Dengan Foto' : 'Tanpa Foto'}</span>
-            </button>
-          </div>
-        )}
-
-        {/* ===================================================================
-            1. COVER PEMBUKA FULLSCREEN (LOCK SCROLL + SLIDE-UP HALUS)
-        =================================================================== */}
-        <div
-          className={`fixed inset-0 z-50 max-w-[430px] mx-auto flex flex-col justify-between items-center text-center px-6 py-11 bg-[#0B0B0D] transition-all duration-1000 ease-in-out overflow-hidden ${
-            isOpened
-              ? '-translate-y-full opacity-0 pointer-events-none'
-              : 'translate-y-0 opacity-100'
-          }`}
-        >
-          {/* Background Foto Cover dengan Overlay Elegan agar Foto Tetap Jelas */}
-          {pakaiFoto && (
-            <div className="absolute inset-0 z-0">
-              <SafeImage
-                src={undanganData.fotoCover}
-                alt="Cover Pernikahan Nadia & Dimas"
-                fallbackInitial="N & D"
-                className="opacity-55 scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#0B0B0D]/80 via-[#0B0B0D]/45 to-[#0B0B0D]/95" />
-            </div>
-          )}
-
-          {/* Watermark Mandala Emas Berputar Pelan di Belakang Cover */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-0 pointer-events-none">
-            <MandalaBg className="w-[330px] h-[330px] opacity-20" />
-          </div>
-
-          {/* Bingkai Garis Tipis & 4 Ornamen Sudut Emas */}
-          <div className="absolute inset-3 border border-[#D4AF37]/30 rounded-2xl pointer-events-none z-0" />
-          <CornerFlourish position="tl" size="w-16 h-16" opacity="opacity-85" />
-          <CornerFlourish position="tr" size="w-16 h-16" opacity="opacity-85" />
-          <CornerFlourish position="bl" size="w-16 h-16" opacity="opacity-85" />
-          <CornerFlourish position="br" size="w-16 h-16" opacity="opacity-85" />
-
-          {/* Header Cover + Monogram */}
-          <div className="relative z-10 mt-9 space-y-2 flex flex-col items-center">
-            <div className="w-14 h-14 rounded-full border border-[#D4AF37]/70 bg-[#0B0B0D]/75 backdrop-blur-sm flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.3)] mb-1">
-              <span className="font-serif-luxury text-base font-bold tracking-widest text-[#F3E5AB]">
-                {undanganData.mempelai.wanita.inisial}&
-                {undanganData.mempelai.pria.inisial}
-              </span>
-            </div>
-            <p className="text-[11px] uppercase tracking-[0.38em] text-[#F3E5AB] font-medium drop-shadow">
-              The Wedding Of
-            </p>
-            <h1 className="font-script-luxury text-6xl text-gold-shimmer leading-tight py-1 drop-shadow-md">
-              {undanganData.mempelai.panggilanWanita} &{' '}
-              {undanganData.mempelai.panggilanPria}
-            </h1>
-            <p className="text-xs tracking-[0.28em] uppercase text-[#F3E5AB] font-semibold">
-              {undanganData.tanggalTampil}
-            </p>
-          </div>
-
-          {/* Blok Nama Tamu & Tombol Buka Undangan */}
-          <div className="relative z-10 w-full max-w-xs space-y-5 mb-2">
-            <div className="bg-[#0B0B0D]/80 backdrop-blur-md border border-[#D4AF37]/40 rounded-2xl px-5 py-4 shadow-xl">
-              <p className="text-[11px] text-[#CFC6B4] tracking-wide">
-                Kepada Yth. Bapak/Ibu/Saudara/i
-              </p>
-              <p className="font-serif-luxury text-2xl font-bold mt-1 text-[#F3E5AB] break-words">
-                {namaTamu}
-              </p>
-              <p className="text-[10px] text-[#CFC6B4]/75 mt-1">
-                Mohon maaf apabila ada kesalahan penulisan nama/gelar
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleBukaUndangan}
-              className="btn-gold-foil w-full py-3.5 px-6 rounded-full active:scale-[0.98] text-[#0B0B0D] font-bold text-sm tracking-wide shadow-[0_0_28px_rgba(212,175,55,0.45)] flex items-center justify-center gap-2 transition"
-            >
-              <MailOpen className="w-4 h-4 relative z-10" />
-              <span className="relative z-10">Buka Undangan</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ===================================================================
-            2. HERO SECTION & HITUNG MUNDUR (COUNTDOWN)
-        =================================================================== */}
-        <section
-          id="home"
-          className="relative pt-16 pb-12 px-6 text-center bg-gradient-to-b from-[#141417] via-[#0B0B0D] to-[#0B0B0D] overflow-hidden"
-        >
-          {/* Mandala Berputar di Belakang Hero Arch (z-0) */}
-          <div className="absolute top-6 left-1/2 -translate-x-1/2 z-0 pointer-events-none">
-            <MandalaBg className="w-72 h-72 opacity-20" />
-          </div>
-
-          {/* Double Ornate Arch Frame (z-10, ukuran eksplisit w-64 aspect-[3/4]) */}
-          <div className="relative z-10 animate-fade-up-safe">
-            <div className="mx-auto w-64 aspect-[3/4] rounded-t-full rounded-b-3xl p-2 border border-[#D4AF37]/45 bg-[#141417]/70 shadow-[0_0_35px_rgba(212,175,55,0.2)]">
-              <div className="w-full h-full rounded-t-full rounded-b-[20px] p-1 bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#AA7C11]">
-                <div className="w-full h-full rounded-t-full rounded-b-[17px] bg-[#0B0B0D] overflow-hidden relative">
-                  {pakaiFoto ? (
-                    <SafeImage
-                      src={undanganData.fotoHeroArch}
-                      alt="Nadia & Dimas Prewedding"
-                      fallbackInitial="N & D"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-b from-[#1A1A1F] to-[#0B0B0D] flex flex-col items-center justify-center p-4">
-                      <Sparkles className="w-5 h-5 text-[#D4AF37] mb-2" />
-                      <span className="font-script-luxury text-6xl text-gold-shimmer">
-                        {undanganData.mempelai.wanita.inisial} &{' '}
-                        {undanganData.mempelai.pria.inisial}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-[0.32em] text-[#CFC6B4] mt-3">
-                        {undanganData.tanggalAngka}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Salam Pembuka & Kutipan QS. Ar-Rum Ayat 21 */}
-          <div className="relative z-10 mt-7 space-y-3 animate-fade-up-safe">
-            <p className="font-serif-luxury italic text-2xl text-[#F3E5AB]">
-              Assalamu'alaikum Wr. Wb.
-            </p>
-            <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
-              Dengan memohon rahmat dan ridho Allah SWT, kami mengundang
-              Bapak/Ibu/Saudara/i untuk menghadiri momen bahagia pernikahan kami.
-            </p>
-
-            <OrnateDivider />
-
-            <div className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-2xl p-6 text-center shadow-xl overflow-hidden">
-              <CornerFlourish position="tl" size="w-10 h-10" opacity="opacity-60" />
-              <CornerFlourish position="br" size="w-10 h-10" opacity="opacity-60" />
-              <p className="text-xs italic text-[#F5F0E6]/90 leading-relaxed relative z-10">
-                “Di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan
-                pasangan hidup bagimu agar kamu menemukan ketenteraman, serta
-                menumbuhkan rasa kasih dan sayang di antara kalian. Sungguh,
-                pada hal itu terdapat pelajaran bagi orang-orang yang
-                berpikir.”
-              </p>
-              <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#D4AF37] mt-3 relative z-10">
-                — QS. Ar-Rum : 21 —
-              </p>
-            </div>
-          </div>
-
-          {/* Live Countdown Real-Time */}
-          <div className="relative z-10 mt-8">
-            <p className="text-[11px] uppercase tracking-[0.28em] text-[#CFC6B4] mb-3">
-              Menuju Hari Bahagia
-            </p>
-            <div className="grid grid-cols-4 gap-2.5">
-              {[
-                { label: 'Hari', value: countdown.hari },
-                { label: 'Jam', value: countdown.jam },
-                { label: 'Menit', value: countdown.menit },
-                { label: 'Detik', value: countdown.detik },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className="p-[1px] rounded-2xl bg-gradient-to-b from-[#F3E5AB]/70 via-[#D4AF37]/50 to-[#AA7C11]/30"
+          {/* =================================================================
+              FRAME MOBILE-FIRST (MAX 430PX DI DESKTOP DENGAN BINGKAI EMAS)
+          ================================================================= */}
+          <div className="relative z-10 max-w-[430px] mx-auto min-h-screen bg-[#0B0B0D] text-[#F5F0E6] font-sans-luxury shadow-2xl sm:border-x sm:border-[#D4AF37]/25 overflow-x-hidden">
+            {/* Tombol Demo Ganti Mode Paket (Dengan Foto / Tanpa Foto) */}
+            {undanganData.tampilkanDemoToggle && (
+              <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-full max-w-[430px] px-3 pointer-events-none flex items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPakaiFoto((prev) => !prev);
+                    showToast(
+                      !pakaiFoto
+                        ? 'Mode Demo: Paket Dengan Foto'
+                        : 'Mode Demo: Paket Tanpa Foto'
+                    );
+                  }}
+                  className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-[#141417]/90 hover:bg-[#1A1A1F] text-[#F3E5AB] backdrop-blur-md border border-[#D4AF37]/45 shadow-lg transition"
                 >
-                  <div className="bg-[#141417] rounded-[15px] py-3 px-2">
-                    <div className="font-serif-luxury text-2xl font-bold text-[#F3E5AB]">
-                      {String(item.value).padStart(2, '0')}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wider text-[#CFC6B4] mt-0.5">
-                      {item.label}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Tombol Simpan ke Google Calendar */}
-            <a
-              href={getGoogleCalendarUrl()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border border-[#D4AF37]/60 bg-[#1A1A1F] hover:bg-[#D4AF37] text-[#F3E5AB] hover:text-[#0B0B0D] text-xs font-semibold transition shadow-md"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Simpan ke Google Calendar</span>
-            </a>
-          </div>
-        </section>
-
-        {/* ===================================================================
-            3. PROFIL MEMPELAI (WANITA & PRIA)
-        =================================================================== */}
-        <section
-          id="mempelai"
-          className="relative py-12 px-6 bg-[#141417] border-y border-[#D4AF37]/20 overflow-hidden"
-        >
-          <div className="text-center mb-7 relative z-10">
-            <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-              Mempelai
-            </p>
-            <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-              Pasangan Berbahagia
-            </h2>
-            <OrnateDivider />
-          </div>
-
-          <div className="space-y-6 relative z-10">
-            {/* Kartu Mempelai Wanita */}
-            <div className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-6 text-center shadow-xl overflow-hidden">
-              <CornerFlourish position="tl" size="w-11 h-11" opacity="opacity-65" />
-              <CornerFlourish position="tr" size="w-11 h-11" opacity="opacity-65" />
-
-              <div className="relative z-10 mx-auto w-36 h-36 mb-4 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border border-dashed border-[#D4AF37]/50 animate-spin-mandala pointer-events-none" />
-                <div className="w-32 h-32 rounded-full p-1 bg-gradient-to-tr from-[#AA7C11] via-[#F3E5AB] to-[#D4AF37] shadow-[0_0_24px_rgba(212,175,55,0.25)]">
-                  <div className="w-full h-full rounded-full overflow-hidden bg-[#0B0B0D] flex items-center justify-center">
-                    {pakaiFoto ? (
-                      <SafeImage
-                        src={undanganData.mempelai.wanita.foto}
-                        alt={undanganData.mempelai.wanita.namaLengkap}
-                        fallbackInitial={undanganData.mempelai.wanita.inisial}
-                      />
-                    ) : (
-                      <span className="font-script-luxury text-5xl text-gold-shimmer">
-                        {undanganData.mempelai.wanita.inisial}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                  <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Mode: {pakaiFoto ? 'Dengan Foto' : 'Tanpa Foto'}</span>
+                </button>
               </div>
+            )}
 
-              <h3 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] relative z-10">
-                {undanganData.mempelai.wanita.namaLengkap}
-              </h3>
-              <p className="text-xs text-[#CFC6B4] mt-2 leading-relaxed relative z-10">
-                {undanganData.mempelai.wanita.keteranganOrtu}
-                <br />
-                <span className="text-[#F5F0E6] font-medium">
-                  {undanganData.mempelai.wanita.namaAyah} &{' '}
-                  {undanganData.mempelai.wanita.namaIbu}
-                </span>
-              </p>
-              {undanganData.mempelai.wanita.instagram && (
-                <a
-                  href={`https://instagram.com/${undanganData.mempelai.wanita.instagram}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="relative z-10 mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0B0B0D] border border-[#D4AF37]/40 text-[11px] text-[#F3E5AB] hover:bg-[#D4AF37] hover:text-[#0B0B0D] transition"
-                >
-                  <Instagram className="w-3.5 h-3.5" />
-                  <span>@{undanganData.mempelai.wanita.instagram}</span>
-                </a>
+            {/* ===============================================================
+                1. COVER PEMBUKA FULLSCREEN (LOCK SCROLL + SLIDE-UP HALUS)
+            =============================================================== */}
+            <div
+              className={`fixed inset-0 z-50 max-w-[430px] mx-auto flex flex-col justify-between items-center text-center px-6 py-11 bg-[#0B0B0D] transition-all duration-1000 ease-in-out overflow-hidden ${
+                isOpened
+                  ? '-translate-y-full opacity-0 pointer-events-none'
+                  : 'translate-y-0 opacity-100'
+              }`}
+            >
+              {/* Background Foto Cover dengan Overlay Elegan agar Foto Tetap Jelas */}
+              {pakaiFoto && (
+                <div className="absolute inset-0 z-0">
+                  <SafeImage
+                    src={undanganData.fotoCover}
+                    alt="Cover Pernikahan Nadia & Dimas"
+                    fallbackInitial="N & D"
+                    className="opacity-55 scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#0B0B0D]/80 via-[#0B0B0D]/45 to-[#0B0B0D]/95" />
+                </div>
               )}
-            </div>
 
-            {/* Simbol "&" Emas */}
-            <div className="text-center font-script-luxury text-5xl text-gold-shimmer">
-              &
-            </div>
-
-            {/* Kartu Mempelai Pria */}
-            <div className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-6 text-center shadow-xl overflow-hidden">
-              <CornerFlourish position="bl" size="w-11 h-11" opacity="opacity-65" />
-              <CornerFlourish position="br" size="w-11 h-11" opacity="opacity-65" />
-
-              <div className="relative z-10 mx-auto w-36 h-36 mb-4 flex items-center justify-center">
-                <div className="absolute inset-0 rounded-full border border-dashed border-[#D4AF37]/50 animate-spin-mandala pointer-events-none" />
-                <div className="w-32 h-32 rounded-full p-1 bg-gradient-to-tr from-[#AA7C11] via-[#F3E5AB] to-[#D4AF37] shadow-[0_0_24px_rgba(212,175,55,0.25)]">
-                  <div className="w-full h-full rounded-full overflow-hidden bg-[#0B0B0D] flex items-center justify-center">
-                    {pakaiFoto ? (
-                      <SafeImage
-                        src={undanganData.mempelai.pria.foto}
-                        alt={undanganData.mempelai.pria.namaLengkap}
-                        fallbackInitial={undanganData.mempelai.pria.inisial}
-                      />
-                    ) : (
-                      <span className="font-script-luxury text-5xl text-gold-shimmer">
-                        {undanganData.mempelai.pria.inisial}
-                      </span>
-                    )}
-                  </div>
-                </div>
+              {/* Watermark Mandala Emas Berputar Pelan di Belakang Cover */}
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-0 pointer-events-none">
+                <MandalaBg className="w-[330px] h-[330px] opacity-20" />
               </div>
 
-              <h3 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] relative z-10">
-                {undanganData.mempelai.pria.namaLengkap}
-              </h3>
-              <p className="text-xs text-[#CFC6B4] mt-2 leading-relaxed relative z-10">
-                {undanganData.mempelai.pria.keteranganOrtu}
-                <br />
-                <span className="text-[#F5F0E6] font-medium">
-                  {undanganData.mempelai.pria.namaAyah} &{' '}
-                  {undanganData.mempelai.pria.namaIbu}
-                </span>
-              </p>
-              {undanganData.mempelai.pria.instagram && (
-                <a
-                  href={`https://instagram.com/${undanganData.mempelai.pria.instagram}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="relative z-10 mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0B0B0D] border border-[#D4AF37]/40 text-[11px] text-[#F3E5AB] hover:bg-[#D4AF37] hover:text-[#0B0B0D] transition"
-                >
-                  <Instagram className="w-3.5 h-3.5" />
-                  <span>@{undanganData.mempelai.pria.instagram}</span>
-                </a>
-              )}
-            </div>
-          </div>
-        </section>
+              {/* Bingkai Garis Tipis & 4 Ornamen Sudut Emas */}
+              <div className="absolute inset-3 border border-[#D4AF37]/30 rounded-2xl pointer-events-none z-0" />
+              <CornerFlourish position="tl" size="w-16 h-16" opacity="opacity-85" />
+              <CornerFlourish position="tr" size="w-16 h-16" opacity="opacity-85" />
+              <CornerFlourish position="bl" size="w-16 h-16" opacity="opacity-85" />
+              <CornerFlourish position="br" size="w-16 h-16" opacity="opacity-85" />
 
-        {/* ===================================================================
-            4. DETAIL ACARA (AKAD NIKAH & RESEPSI)
-        =================================================================== */}
-        <section id="acara" className="py-12 px-6 bg-[#0B0B0D] relative z-10">
-          <div className="text-center mb-7">
-            <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-              Rangkaian Acara
-            </p>
-            <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-              Waktu & Lokasi
-            </h2>
-            <OrnateDivider />
-          </div>
-
-          <div className="space-y-5">
-            {[undanganData.acara.akad, undanganData.acara.resepsi].map((item) => (
-              <div
-                key={item.judul}
-                className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-6 text-center shadow-xl overflow-hidden"
-              >
-                <CornerFlourish position="tl" size="w-11 h-11" opacity="opacity-70" />
-                <CornerFlourish position="tr" size="w-11 h-11" opacity="opacity-70" />
-                <CornerFlourish position="bl" size="w-11 h-11" opacity="opacity-70" />
-                <CornerFlourish position="br" size="w-11 h-11" opacity="opacity-70" />
-
-                <h3 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] relative z-10">
-                  {item.judul}
-                </h3>
-                <div className="mt-4 space-y-2 text-xs text-[#CFC6B4] relative z-10">
-                  <div className="flex items-center justify-center gap-2 text-[#F5F0E6] font-medium">
-                    <Calendar className="w-4 h-4 text-[#D4AF37]" />
-                    <span>{item.hariTanggal}</span>
-                  </div>
-                  <div className="flex items-center justify-center gap-2">
-                    <Clock className="w-4 h-4 text-[#D4AF37]" />
-                    <span>{item.waktu}</span>
-                  </div>
-                  <div className="pt-2.5 border-t border-[#D4AF37]/20">
-                    <p className="font-semibold text-sm text-[#F5F0E6]">
-                      {item.tempat}
-                    </p>
-                    <p className="mt-1 leading-relaxed">{item.alamat}</p>
-                  </div>
-                </div>
-                <a
-                  href={item.mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-gold-foil relative z-10 mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-[#0B0B0D] text-xs font-bold transition shadow-md"
-                >
-                  <MapPin className="w-3.5 h-3.5 relative z-10" />
-                  <span className="relative z-10">Buka Google Maps</span>
-                </a>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ===================================================================
-            5. GALERI FOTO PREWEDDING / KISAH CINTA (KONDISIONAL `pakaiFoto`)
-        =================================================================== */}
-        <section
-          id="galeri"
-          className="py-12 px-6 bg-[#141417] border-y border-[#D4AF37]/20 relative z-10"
-        >
-          {pakaiFoto ? (
-            <>
-              <div className="text-center mb-7">
-                <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-                  Galeri Kenangan
-                </p>
-                <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-                  Momen Bahagia
-                </h2>
-                <OrnateDivider />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {undanganData.galeri.map((foto) => (
-                  <button
-                    key={foto.id}
-                    type="button"
-                    onClick={() => setLightboxImg(foto)}
-                    className="group relative w-full aspect-[3/4] rounded-2xl overflow-hidden border border-[#D4AF37]/35 bg-[#1A1A1F] shadow-lg focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
-                  >
-                    <SafeImage
-                      src={foto.url}
-                      alt={foto.caption}
-                      fallbackInitial="N & D"
-                      className="group-hover:scale-105 transition duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/80 via-transparent to-transparent flex items-end p-2.5">
-                      <span className="text-[11px] text-[#F3E5AB] font-medium text-left leading-snug">
-                        {foto.caption}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="text-center mb-7">
-                <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-                  Perjalanan Cinta
-                </p>
-                <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-                  Kisah Cinta Singkat
-                </h2>
-                <OrnateDivider />
-              </div>
-
-              <div className="relative pl-6 space-y-5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-gradient-to-b before:from-[#F3E5AB] before:via-[#D4AF37] before:to-transparent">
-                {undanganData.kisahCinta.map((kisah) => (
-                  <div
-                    key={kisah.tahun}
-                    className="relative bg-[#1A1A1F] border border-[#D4AF37]/30 rounded-2xl p-5 shadow-lg"
-                  >
-                    <span className="absolute -left-[22px] top-5 w-3.5 h-3.5 rounded-full bg-[#F3E5AB] border-2 border-[#AA7C11] shadow-[0_0_10px_rgba(212,175,55,0.8)]" />
-                    <span className="inline-block text-[10px] font-bold tracking-[0.2em] uppercase px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#F3E5AB] border border-[#D4AF37]/40">
-                      {kisah.tahun}
-                    </span>
-                    <h3 className="font-serif-luxury text-xl font-bold text-[#F3E5AB] mt-2">
-                      {kisah.judul}
-                    </h3>
-                    <p className="text-xs text-[#CFC6B4] leading-relaxed mt-1">
-                      {kisah.cerita}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-
-        {/* ===================================================================
-            6. AMPLOP DIGITAL (KARTU VIP BLACK-GOLD: BCA, BRI, DANA)
-        =================================================================== */}
-        <section id="hadiah" className="py-12 px-6 bg-[#0B0B0D] relative z-10">
-          <div className="text-center mb-7">
-            <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-              Tanda Kasih
-            </p>
-            <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-              Amplop Digital
-            </h2>
-            <OrnateDivider />
-            <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
-              Doa restu Anda merupakan karunia terindah bagi kami. Namun jika
-              berkenan memberikan tanda kasih, dapat disalurkan melalui rekening
-              berikut:
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {undanganData.amplopDigital.map((rek) => (
-              <div
-                key={rek.id}
-                className="rounded-2xl p-5 bg-gradient-to-br from-[#23232B] via-[#141417] to-[#0B0B0D] border border-[#D4AF37]/45 shadow-xl"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <span className="text-sm font-extrabold tracking-wider text-[#F3E5AB] block">
-                      {rek.bank}
-                    </span>
-                    <span className="text-[10px] tracking-[0.22em] text-[#CFC6B4]/75">
-                      {rek.tipe}
-                    </span>
-                  </div>
-                  {/* Chip Emas SVG */}
-                  <svg viewBox="0 0 44 32" className="w-10 h-7">
-                    <defs>
-                      <linearGradient id={`chip-${rek.id}`} x1="0" y1="0" x2="44" y2="32">
-                        <stop offset="0%" stopColor="#F3E5AB" />
-                        <stop offset="50%" stopColor="#D4AF37" />
-                        <stop offset="100%" stopColor="#AA7C11" />
-                      </linearGradient>
-                    </defs>
-                    <rect
-                      x="1"
-                      y="1"
-                      width="42"
-                      height="30"
-                      rx="5"
-                      fill={`url(#chip-${rek.id})`}
-                      stroke="#F3E5AB"
-                      strokeWidth="1"
-                    />
-                    <path
-                      d="M1 11 H43 M1 21 H43 M15 1 V31 M29 1 V31"
-                      stroke="#0B0B0D"
-                      strokeOpacity="0.35"
-                      strokeWidth="1"
-                    />
-                  </svg>
-                </div>
-
-                <p className="font-mono text-lg tracking-widest text-[#F5F0E6] font-semibold">
-                  {rek.nomor}
-                </p>
-                <p className="text-xs text-[#CFC6B4] mt-1">
-                  a.n.{' '}
-                  <span className="text-[#F3E5AB] font-medium">
-                    {rek.atasNama}
+              {/* Header Cover + Monogram */}
+              <div className="relative z-10 mt-9 space-y-2 flex flex-col items-center">
+                <div className="w-14 h-14 rounded-full border border-[#D4AF37]/70 bg-[#0B0B0D]/75 backdrop-blur-sm flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.3)] mb-1">
+                  <span className="font-serif-luxury text-base font-bold tracking-widest text-[#F3E5AB]">
+                    {undanganData.mempelai.wanita.inisial}&
+                    {undanganData.mempelai.pria.inisial}
                   </span>
+                </div>
+                <p className="text-[11px] uppercase tracking-[0.38em] text-[#F3E5AB] font-medium drop-shadow">
+                  The Wedding Of
                 </p>
+                <h1 className="font-script-luxury text-6xl text-gold-shimmer leading-tight py-1 drop-shadow-md">
+                  {undanganData.mempelai.panggilanWanita} &{' '}
+                  {undanganData.mempelai.panggilanPria}
+                </h1>
+                <p className="text-xs tracking-[0.28em] uppercase text-[#F3E5AB] font-semibold">
+                  {undanganData.tanggalTampil}
+                </p>
+              </div>
+
+              {/* Blok Nama Tamu & Tombol Buka Undangan */}
+              <div className="relative z-10 w-full max-w-xs space-y-5 mb-2">
+                <div className="bg-[#0B0B0D]/80 backdrop-blur-md border border-[#D4AF37]/40 rounded-2xl px-5 py-4 shadow-xl">
+                  <p className="text-[11px] text-[#CFC6B4] tracking-wide">
+                    Kepada Yth. Bapak/Ibu/Saudara/i
+                  </p>
+                  <p className="font-serif-luxury text-2xl font-bold mt-1 text-[#F3E5AB] break-words">
+                    {namaTamu}
+                  </p>
+                  <p className="text-[10px] text-[#CFC6B4]/75 mt-1">
+                    Mohon maaf apabila ada kesalahan penulisan nama/gelar
+                  </p>
+                </div>
 
                 <button
                   type="button"
-                  onClick={() => handleCopyRekening(rek.id, rek.nomorRaw)}
-                  className="mt-4 w-full py-2.5 px-4 rounded-xl bg-[#0B0B0D]/80 hover:bg-[#D4AF37] border border-[#D4AF37]/50 text-[#F3E5AB] hover:text-[#0B0B0D] text-xs font-semibold flex items-center justify-center gap-2 transition"
+                  onClick={handleBukaUndangan}
+                  className="btn-gold-foil w-full py-3.5 px-6 rounded-full active:scale-[0.98] text-[#0B0B0D] font-bold text-sm tracking-wide shadow-[0_0_28px_rgba(212,175,55,0.45)] flex items-center justify-center gap-2 transition"
                 >
-                  {copiedId === rek.id ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Nomor Disalin</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Salin Nomor</span>
-                    </>
-                  )}
+                  <MailOpen className="w-4 h-4 relative z-10" />
+                  <span className="relative z-10">Buka Undangan</span>
                 </button>
               </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ===================================================================
-            7. BUKU TAMU & RSVP (UCAPAN DOA)
-        =================================================================== */}
-        <section
-          id="ucapan"
-          className="py-12 px-6 bg-[#141417] border-t border-[#D4AF37]/20 relative z-10"
-        >
-          <div className="text-center mb-7">
-            <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-              Buku Tamu & RSVP
-            </p>
-            <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-              Kirim Ucapan & Doa
-            </h2>
-            <OrnateDivider />
-          </div>
-
-          <form
-            onSubmit={onSubmitFormUcapan}
-            className="bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-5 space-y-4 shadow-xl"
-          >
-            <div>
-              <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
-                Nama Lengkap
-              </label>
-              <input
-                type="text"
-                value={formNama}
-                onChange={(e) => setFormNama(e.target.value)}
-                placeholder="Masukkan nama Anda..."
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/30 text-xs text-[#F5F0E6] placeholder:text-[#CFC6B4]/40 focus:outline-none focus:border-[#D4AF37]"
-              />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
-                Konfirmasi Kehadiran
-              </label>
-              <select
-                value={formKehadiran}
-                onChange={(e) => setFormKehadiran(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/30 text-xs text-[#F5F0E6] focus:outline-none focus:border-[#D4AF37]"
-              >
-                <option value="Hadir">Hadir</option>
-                <option value="Tidak Hadir">Tidak Hadir</option>
-                <option value="Masih Ragu">Masih Ragu</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
-                Pesan & Doa Restu
-              </label>
-              <textarea
-                rows="3"
-                value={formPesan}
-                onChange={(e) => setFormPesan(e.target.value)}
-                placeholder="Tuliskan ucapan & doa terbaik untuk mempelai..."
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/30 text-xs text-[#F5F0E6] placeholder:text-[#CFC6B4]/40 focus:outline-none focus:border-[#D4AF37] resize-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="btn-gold-foil w-full py-3 px-5 rounded-xl disabled:opacity-60 text-[#0B0B0D] text-xs font-bold flex items-center justify-center gap-2 transition shadow-md"
+            {/* ===============================================================
+                2. HERO SECTION & HITUNG MUNDUR (COUNTDOWN)
+            =============================================================== */}
+            <section
+              id="home"
+              className="relative pt-16 pb-12 px-6 text-center bg-gradient-to-b from-[#141417] via-[#0B0B0D] to-[#0B0B0D] overflow-hidden"
             >
-              <Send className="w-3.5 h-3.5 relative z-10" />
-              <span className="relative z-10">
-                {isSubmitting ? 'Mengirim...' : 'Kirim Ucapan'}
-              </span>
-            </button>
-          </form>
-
-          {/* Daftar Ucapan */}
-          <div className="mt-6 space-y-3 max-h-96 overflow-y-auto pr-1">
-            {ucapanList.map((item) => (
-              <div
-                key={item.id}
-                className="bg-[#1A1A1F] border border-[#D4AF37]/25 rounded-2xl p-4 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#F3E5AB]">
-                    {item.nama}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                      item.kehadiran === 'Hadir'
-                        ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/50'
-                        : item.kehadiran === 'Tidak Hadir'
-                        ? 'bg-rose-950/80 text-rose-300 border border-rose-700/50'
-                        : 'bg-amber-950/80 text-amber-300 border border-amber-700/50'
-                    }`}
-                  >
-                    {item.kehadiran === 'Hadir' && (
-                      <CheckCircle2 className="w-3 h-3" />
-                    )}
-                    {item.kehadiran === 'Tidak Hadir' && (
-                      <XCircle className="w-3 h-3" />
-                    )}
-                    {item.kehadiran === 'Masih Ragu' && (
-                      <HelpCircle className="w-3 h-3" />
-                    )}
-                    {item.kehadiran}
-                  </span>
-                </div>
-                <p className="text-xs text-[#CFC6B4] leading-relaxed">
-                  {item.pesan}
-                </p>
-                <p className="text-[10px] text-[#CFC6B4]/50">{item.waktu}</p>
+              {/* Mandala Berputar di Belakang Hero Arch (z-0) */}
+              <div className="absolute top-6 left-1/2 -translate-x-1/2 z-0 pointer-events-none">
+                <MandalaBg className="w-72 h-72 opacity-20" />
               </div>
-            ))}
-          </div>
-        </section>
 
-        {/* ===================================================================
-            8. FOOTER & WATERMARK BRAND + LINK ORDER WHATSAPP (pb-40)
-        =================================================================== */}
-        <footer className="relative z-10 pt-10 pb-40 px-6 text-center bg-[#0B0B0D] border-t border-[#D4AF37]/20">
-          <div className="mx-auto w-14 h-14 rounded-full border border-[#D4AF37]/50 bg-[#141417] flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(212,175,55,0.2)]">
-            <span className="font-serif-luxury text-base font-bold tracking-widest text-[#F3E5AB]">
-              {undanganData.mempelai.wanita.inisial}&
-              {undanganData.mempelai.pria.inisial}
-            </span>
-          </div>
+              {/* Double Ornate Arch Frame (z-10, ukuran eksplisit w-64 aspect-[3/4]) */}
+              <div className="relative z-10 animate-fade-up-safe">
+                <div className="mx-auto w-64 aspect-[3/4] rounded-t-full rounded-b-3xl p-2 border border-[#D4AF37]/45 bg-[#141417]/70 shadow-[0_0_35px_rgba(212,175,55,0.2)]">
+                  <div className="w-full h-full rounded-t-full rounded-b-[20px] p-1 bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#AA7C11]">
+                    <div className="w-full h-full rounded-t-full rounded-b-[17px] bg-[#0B0B0D] overflow-hidden relative">
+                      {pakaiFoto ? (
+                        <SafeImage
+                          src={undanganData.fotoHeroArch}
+                          alt="Nadia & Dimas Prewedding"
+                          fallbackInitial="N & D"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-b from-[#1A1A1F] to-[#0B0B0D] flex flex-col items-center justify-center p-4">
+                          <Sparkles className="w-5 h-5 text-[#D4AF37] mb-2" />
+                          <span className="font-script-luxury text-6xl text-gold-shimmer">
+                            {undanganData.mempelai.wanita.inisial} &{' '}
+                            {undanganData.mempelai.pria.inisial}
+                          </span>
+                          <span className="text-[10px] uppercase tracking-[0.32em] text-[#CFC6B4] mt-3">
+                            {undanganData.tanggalAngka}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-          <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
-            Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila
-            Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.
-          </p>
-          <p className="font-script-luxury text-5xl text-gold-shimmer mt-4">
-            {undanganData.mempelai.panggilanWanita} &{' '}
-            {undanganData.mempelai.panggilanPria}
-          </p>
-          <OrnateDivider />
+              {/* Salam Pembuka & Kutipan QS. Ar-Rum Ayat 21 */}
+              <div className="relative z-10 mt-7 space-y-3 animate-fade-up-safe">
+                <p className="font-serif-luxury italic text-2xl text-[#F3E5AB]">
+                  Assalamu'alaikum Wr. Wb.
+                </p>
+                <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
+                  Dengan memohon rahmat dan ridho Allah SWT, kami mengundang
+                  Bapak/Ibu/Saudara/i untuk menghadiri momen bahagia pernikahan kami.
+                </p>
 
-          {/* Blok Watermark Brand & Tombol WhatsApp Pembuat Undangan */}
-          <div className="mt-4 flex flex-col items-center gap-2.5">
-            <p className="text-[11px] text-[#CFC6B4]/65 flex items-center justify-center gap-1">
-              <span>Dibuat dengan</span>
-              <Heart className="w-3 h-3 text-[#D4AF37] fill-[#D4AF37]" />
-              <span>oleh</span>
-              <a
-                href={waOrderUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#F3E5AB] font-semibold underline decoration-[#D4AF37]/50 underline-offset-4 hover:text-[#D4AF37] transition"
-              >
-                {undanganData.brandPembuat}
-              </a>
-            </p>
+                <OrnateDivider />
 
-            {/* Tombol CTA Order via WhatsApp */}
-            <a
-              href={waOrderUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#141417] hover:bg-[#D4AF37] border border-[#D4AF37]/45 text-[10px] font-semibold text-[#F3E5AB] hover:text-[#0B0B0D] transition shadow-md"
+                <div className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-2xl p-6 text-center shadow-xl overflow-hidden">
+                  <CornerFlourish position="tl" size="w-10 h-10" opacity="opacity-60" />
+                  <CornerFlourish position="br" size="w-10 h-10" opacity="opacity-60" />
+                  <p className="text-xs italic text-[#F5F0E6]/90 leading-relaxed relative z-10">
+                    “Di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan
+                    pasangan hidup bagimu agar kamu menemukan ketenteraman, serta
+                    menumbuhkan rasa kasih dan sayang di antara kalian. Sungguh,
+                    pada hal itu terdapat pelajaran bagi orang-orang yang
+                    berpikir.”
+                  </p>
+                  <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#D4AF37] mt-3 relative z-10">
+                    — QS. Ar-Rum : 21 —
+                  </p>
+                </div>
+              </div>
+
+              {/* Live Countdown Real-Time */}
+              <div className="relative z-10 mt-8">
+                <p className="text-[11px] uppercase tracking-[0.28em] text-[#CFC6B4] mb-3">
+                  Menuju Hari Bahagia
+                </p>
+                <div className="grid grid-cols-4 gap-2.5">
+                  {[
+                    { label: 'Hari', value: countdown.hari },
+                    { label: 'Jam', value: countdown.jam },
+                    { label: 'Menit', value: countdown.menit },
+                    { label: 'Detik', value: countdown.detik },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="p-[1px] rounded-2xl bg-gradient-to-b from-[#F3E5AB]/70 via-[#D4AF37]/50 to-[#AA7C11]/30"
+                    >
+                      <div className="bg-[#141417] rounded-[15px] py-3 px-2">
+                        <div className="font-serif-luxury text-2xl font-bold text-[#F3E5AB]">
+                          {String(item.value).padStart(2, '0')}
+                        </div>
+                        <div className="text-[10px] uppercase tracking-wider text-[#CFC6B4] mt-0.5">
+                          {item.label}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Tombol Simpan ke Google Calendar */}
+                <a
+                  href={getGoogleCalendarUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border border-[#D4AF37]/60 bg-[#1A1A1F] hover:bg-[#D4AF37] text-[#F3E5AB] hover:text-[#0B0B0D] text-xs font-semibold transition shadow-md"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Simpan ke Google Calendar</span>
+                </a>
+              </div>
+            </section>
+
+            {/* ===============================================================
+                3. PROFIL MEMPELAI (WANITA & PRIA)
+            =============================================================== */}
+            <section
+              id="mempelai"
+              className="relative py-12 px-6 bg-[#141417] border-y border-[#D4AF37]/20 overflow-hidden"
             >
-              <MessageCircle className="w-3 h-3" />
-              <span>Pesan Undangan Digital</span>
-            </a>
-          </div>
-        </footer>
+              <div className="text-center mb-7 relative z-10">
+                <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
+                  Mempelai
+                </p>
+                <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
+                  Pasangan Berbahagia
+                </h2>
+                <OrnateDivider />
+              </div>
 
-        {/* ===================================================================
-            9. TOMBOL MUSIK MELAYANG (MUNGIL DI POJOK KANAN BAWAH)
-        =================================================================== */}
-        {isOpened && (
-          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-full max-w-[430px] px-4 pointer-events-none flex items-center justify-end">
-            <div className="relative pointer-events-auto">
-              {/* Efek gelombang berdenyut saat musik sedang diputar */}
-              {isPlaying && (
-                <span className="absolute inset-0 rounded-full bg-[#D4AF37]/50 animate-ping" />
+              <div className="space-y-6 relative z-10">
+                {/* Kartu Mempelai Wanita */}
+                <div className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-6 text-center shadow-xl overflow-hidden">
+                  <CornerFlourish position="tl" size="w-11 h-11" opacity="opacity-65" />
+                  <CornerFlourish position="tr" size="w-11 h-11" opacity="opacity-65" />
+
+                  <div className="relative z-10 mx-auto w-36 h-36 mb-4 flex items-center justify-center">
+                    <div className="absolute inset-0 rounded-full border border-dashed border-[#D4AF37]/50 animate-spin-mandala pointer-events-none" />
+                    <div className="w-32 h-32 rounded-full p-1 bg-gradient-to-tr from-[#AA7C11] via-[#F3E5AB] to-[#D4AF37] shadow-[0_0_24px_rgba(212,175,55,0.25)]">
+                      <div className="w-full h-full rounded-full overflow-hidden bg-[#0B0B0D] flex items-center justify-center">
+                        {pakaiFoto ? (
+                          <SafeImage
+                            src={undanganData.mempelai.wanita.foto}
+                            alt={undanganData.mempelai.wanita.namaLengkap}
+                            fallbackInitial={undanganData.mempelai.wanita.inisial}
+                          />
+                        ) : (
+                          <span className="font-script-luxury text-5xl text-gold-shimmer">
+                            {undanganData.mempelai.wanita.inisial}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] relative z-10">
+                    {undanganData.mempelai.wanita.namaLengkap}
+                  </h3>
+                  <p className="text-xs text-[#CFC6B4] mt-2 leading-relaxed relative z-10">
+                    {undanganData.mempelai.wanita.keteranganOrtu}
+                    <br />
+                    <span className="text-[#F5F0E6] font-medium">
+                      {undanganData.mempelai.wanita.namaAyah} &{' '}
+                      {undanganData.mempelai.wanita.namaIbu}
+                    </span>
+                  </p>
+                  {undanganData.mempelai.wanita.instagram && (
+                    <a
+                      href={`https://instagram.com/${undanganData.mempelai.wanita.instagram}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="relative z-10 mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0B0B0D] border border-[#D4AF37]/40 text-[11px] text-[#F3E5AB] hover:bg-[#D4AF37] hover:text-[#0B0B0D] transition"
+                    >
+                      <Instagram className="w-3.5 h-3.5" />
+                      <span>@{undanganData.mempelai.wanita.instagram}</span>
+                    </a>
+                  )}
+                </div>
+
+                {/* Simbol "&" Emas */}
+                <div className="text-center font-script-luxury text-5xl text-gold-shimmer">
+                  &
+                </div>
+
+                {/* Kartu Mempelai Pria */}
+                <div className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-6 text-center shadow-xl overflow-hidden">
+                  <CornerFlourish position="bl" size="w-11 h-11" opacity="opacity-65" />
+                  <CornerFlourish position="br" size="w-11 h-11" opacity="opacity-65" />
+
+                  <div className="relative z-10 mx-auto w-36 h-36 mb-4 flex items-center justify-center">
+                    <div className="absolute inset-0 rounded-full border border-dashed border-[#D4AF37]/50 animate-spin-mandala pointer-events-none" />
+                    <div className="w-32 h-32 rounded-full p-1 bg-gradient-to-tr from-[#AA7C11] via-[#F3E5AB] to-[#D4AF37] shadow-[0_0_24px_rgba(212,175,55,0.25)]">
+                      <div className="w-full h-full rounded-full overflow-hidden bg-[#0B0B0D] flex items-center justify-center">
+                        {pakaiFoto ? (
+                          <SafeImage
+                            src={undanganData.mempelai.pria.foto}
+                            alt={undanganData.mempelai.pria.namaLengkap}
+                            fallbackInitial={undanganData.mempelai.pria.inisial}
+                          />
+                        ) : (
+                          <span className="font-script-luxury text-5xl text-gold-shimmer">
+                            {undanganData.mempelai.pria.inisial}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] relative z-10">
+                    {undanganData.mempelai.pria.namaLengkap}
+                  </h3>
+                  <p className="text-xs text-[#CFC6B4] mt-2 leading-relaxed relative z-10">
+                    {undanganData.mempelai.pria.keteranganOrtu}
+                    <br />
+                    <span className="text-[#F5F0E6] font-medium">
+                      {undanganData.mempelai.pria.namaAyah} &{' '}
+                      {undanganData.mempelai.pria.namaIbu}
+                    </span>
+                  </p>
+                  {undanganData.mempelai.pria.instagram && (
+                    <a
+                      href={`https://instagram.com/${undanganData.mempelai.pria.instagram}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="relative z-10 mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#0B0B0D] border border-[#D4AF37]/40 text-[11px] text-[#F3E5AB] hover:bg-[#D4AF37] hover:text-[#0B0B0D] transition"
+                    >
+                      <Instagram className="w-3.5 h-3.5" />
+                      <span>@{undanganData.mempelai.pria.instagram}</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* ===============================================================
+                4. DETAIL ACARA (AKAD NIKAH & RESEPSI)
+            =============================================================== */}
+            <section id="acara" className="py-12 px-6 bg-[#0B0B0D] relative z-10">
+              <div className="text-center mb-7">
+                <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
+                  Rangkaian Acara
+                </p>
+                <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
+                  Waktu & Lokasi
+                </h2>
+                <OrnateDivider />
+              </div>
+
+              <div className="space-y-5">
+                {[undanganData.acara.akad, undanganData.acara.resepsi].map((item) => (
+                  <div
+                    key={item.judul}
+                    className="relative bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-6 text-center shadow-xl overflow-hidden"
+                  >
+                    <CornerFlourish position="tl" size="w-11 h-11" opacity="opacity-70" />
+                    <CornerFlourish position="tr" size="w-11 h-11" opacity="opacity-70" />
+                    <CornerFlourish position="bl" size="w-11 h-11" opacity="opacity-70" />
+                    <CornerFlourish position="br" size="w-11 h-11" opacity="opacity-70" />
+
+                    <h3 className="font-serif-luxury text-2xl font-bold text-[#F3E5AB] relative z-10">
+                      {item.judul}
+                    </h3>
+                    <div className="mt-4 space-y-2 text-xs text-[#CFC6B4] relative z-10">
+                      <div className="flex items-center justify-center gap-2 text-[#F5F0E6] font-medium">
+                        <Calendar className="w-4 h-4 text-[#D4AF37]" />
+                        <span>{item.hariTanggal}</span>
+                      </div>
+                      <div className="flex items-center justify-center gap-2">
+                        <Clock className="w-4 h-4 text-[#D4AF37]" />
+                        <span>{item.waktu}</span>
+                      </div>
+                      <div className="pt-2.5 border-t border-[#D4AF37]/20">
+                        <p className="font-semibold text-sm text-[#F5F0E6]">
+                          {item.tempat}
+                        </p>
+                        <p className="mt-1 leading-relaxed">{item.alamat}</p>
+                      </div>
+                    </div>
+                    <a
+                      href={item.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-gold-foil relative z-10 mt-5 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-[#0B0B0D] text-xs font-bold transition shadow-md"
+                    >
+                      <MapPin className="w-3.5 h-3.5 relative z-10" />
+                      <span className="relative z-10">Buka Google Maps</span>
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* ===============================================================
+                5. GALERI FOTO PREWEDDING / KISAH CINTA (KONDISIONAL `pakaiFoto`)
+            =============================================================== */}
+            <section
+              id="galeri"
+              className="py-12 px-6 bg-[#141417] border-y border-[#D4AF37]/20 relative z-10"
+            >
+              {pakaiFoto ? (
+                <>
+                  <div className="text-center mb-7">
+                    <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
+                      Galeri Kenangan
+                    </p>
+                    <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
+                      Momen Bahagia
+                    </h2>
+                    <OrnateDivider />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {undanganData.galeri.map((foto) => (
+                      <button
+                        key={foto.id}
+                        type="button"
+                        onClick={() => setLightboxImg(foto)}
+                        className="group relative w-full aspect-[3/4] rounded-2xl overflow-hidden border border-[#D4AF37]/35 bg-[#1A1A1F] shadow-lg focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
+                      >
+                        <SafeImage
+                          src={foto.url}
+                          alt={foto.caption}
+                          fallbackInitial="N & D"
+                          className="group-hover:scale-105 transition duration-500"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/80 via-transparent to-transparent flex items-end p-2.5">
+                          <span className="text-[11px] text-[#F3E5AB] font-medium text-left leading-snug">
+                            {foto.caption}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-center mb-7">
+                    <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
+                      Perjalanan Cinta
+                    </p>
+                    <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
+                      Kisah Cinta Singkat
+                    </h2>
+                    <OrnateDivider />
+                  </div>
+
+                  <div className="relative pl-6 space-y-5 before:content-[''] before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-gradient-to-b before:from-[#F3E5AB] before:via-[#D4AF37] before:to-transparent">
+                    {undanganData.kisahCinta.map((kisah) => (
+                      <div
+                        key={kisah.tahun}
+                        className="relative bg-[#1A1A1F] border border-[#D4AF37]/30 rounded-2xl p-5 shadow-lg"
+                      >
+                        <span className="absolute -left-[22px] top-5 w-3.5 h-3.5 rounded-full bg-[#F3E5AB] border-2 border-[#AA7C11] shadow-[0_0_10px_rgba(212,175,55,0.8)]" />
+                        <span className="inline-block text-[10px] font-bold tracking-[0.2em] uppercase px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#F3E5AB] border border-[#D4AF37]/40">
+                          {kisah.tahun}
+                        </span>
+                        <h3 className="font-serif-luxury text-xl font-bold text-[#F3E5AB] mt-2">
+                          {kisah.judul}
+                        </h3>
+                        <p className="text-xs text-[#CFC6B4] leading-relaxed mt-1">
+                          {kisah.cerita}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
-              <button
-                type="button"
-                onClick={toggleMusic}
-                aria-label={isPlaying ? 'Jeda Musik' : 'Putar Musik'}
-                className={`relative w-11 h-11 rounded-full bg-gradient-to-br from-[#F3E5AB] via-[#D4AF37] to-[#AA7C11] text-[#0B0B0D] shadow-[0_0_20px_rgba(212,175,55,0.5)] flex items-center justify-center border-2 border-[#F3E5AB] transition ${
-                  isPlaying ? 'animate-spin-slow' : ''
-                }`}
-              >
-                {isPlaying ? (
-                  <Music className="w-5 h-5" />
-                ) : (
-                  <VolumeX className="w-5 h-5" />
-                )}
-              </button>
-            </div>
-          </div>
-        )}
+            </section>
 
-        {/* ===================================================================
-            10. BOTTOM NAVIGATION BAR (6 MENU: HOME, MEMPELAI, ACARA, GALERI, HADIAH, UCAPAN)
-        =================================================================== */}
-        {isOpened && (
-          <nav className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-20px)] max-w-[410px] bg-[#141417]/90 backdrop-blur-lg border border-[#D4AF37]/40 rounded-2xl px-1.5 py-2 shadow-2xl">
-            <ul className="grid grid-cols-6 gap-0.5">
-              {[
-                { id: 'home', label: 'Home', icon: Home },
-                { id: 'mempelai', label: 'Mempelai', icon: Users },
-                { id: 'acara', label: 'Acara', icon: Calendar },
-                { id: 'galeri', label: 'Galeri', icon: ImageIcon },
-                { id: 'hadiah', label: 'Hadiah', icon: Gift },
-                { id: 'ucapan', label: 'Ucapan', icon: MessageCircle },
-              ].map((nav) => {
-                const IconComp = nav.icon;
-                const isActive = activeSection === nav.id;
-                return (
-                  <li key={nav.id}>
+            {/* ===============================================================
+                6. AMPLOP DIGITAL (KARTU VIP BLACK-GOLD: BCA, BRI, DANA)
+            =============================================================== */}
+            <section id="hadiah" className="py-12 px-6 bg-[#0B0B0D] relative z-10">
+              <div className="text-center mb-7">
+                <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
+                  Tanda Kasih
+                </p>
+                <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
+                  Amplop Digital
+                </h2>
+                <OrnateDivider />
+                <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
+                  Doa restu Anda merupakan karunia terindah bagi kami. Namun jika
+                  berkenan memberikan tanda kasih, dapat disalurkan melalui rekening
+                  berikut:
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                {undanganData.amplopDigital.map((rek) => (
+                  <div
+                    key={rek.id}
+                    className="rounded-2xl p-5 bg-gradient-to-br from-[#23232B] via-[#141417] to-[#0B0B0D] border border-[#D4AF37]/45 shadow-xl"
+                  >
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <span className="text-sm font-extrabold tracking-wider text-[#F3E5AB] block">
+                          {rek.bank}
+                        </span>
+                        <span className="text-[10px] tracking-[0.22em] text-[#CFC6B4]/75">
+                          {rek.tipe}
+                        </span>
+                      </div>
+                      {/* Chip Emas SVG */}
+                      <svg viewBox="0 0 44 32" className="w-10 h-7">
+                        <defs>
+                          <linearGradient id={`chip-${rek.id}`} x1="0" y1="0" x2="44" y2="32">
+                            <stop offset="0%" stopColor="#F3E5AB" />
+                            <stop offset="50%" stopColor="#D4AF37" />
+                            <stop offset="100%" stopColor="#AA7C11" />
+                          </linearGradient>
+                        </defs>
+                        <rect
+                          x="1"
+                          y="1"
+                          width="42"
+                          height="30"
+                          rx="5"
+                          fill={`url(#chip-${rek.id})`}
+                          stroke="#F3E5AB"
+                          strokeWidth="1"
+                        />
+                        <path
+                          d="M1 11 H43 M1 21 H43 M15 1 V31 M29 1 V31"
+                          stroke="#0B0B0D"
+                          strokeOpacity="0.35"
+                          strokeWidth="1"
+                        />
+                      </svg>
+                    </div>
+
+                    <p className="font-mono text-lg tracking-widest text-[#F5F0E6] font-semibold">
+                      {rek.nomor}
+                    </p>
+                    <p className="text-xs text-[#CFC6B4] mt-1">
+                      a.n.{' '}
+                      <span className="text-[#F3E5AB] font-medium">
+                        {rek.atasNama}
+                      </span>
+                    </p>
+
                     <button
                       type="button"
-                      onClick={() => scrollToSection(nav.id)}
-                      className={`w-full py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition ${
-                        isActive
-                          ? 'bg-[#D4AF37]/25 text-[#F3E5AB]'
-                          : 'text-[#CFC6B4]/75 hover:text-[#F3E5AB]'
-                      }`}
+                      onClick={() => handleCopyRekening(rek.id, rek.nomorRaw)}
+                      className="mt-4 w-full py-2.5 px-4 rounded-xl bg-[#0B0B0D]/80 hover:bg-[#D4AF37] border border-[#D4AF37]/50 text-[#F3E5AB] hover:text-[#0B0B0D] text-xs font-semibold flex items-center justify-center gap-2 transition"
                     >
-                      <IconComp className="w-3.5 h-3.5" />
-                      <span className="text-[9px] font-medium">
-                        {nav.label}
-                      </span>
+                      {copiedId === rek.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Nomor Disalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Salin Nomor</span>
+                        </>
+                      )}
                     </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
+                  </div>
+                ))}
+              </div>
+            </section>
 
-        {/* ===================================================================
-            MODAL LIGHTBOX GALERI FOTO
-        =================================================================== */}
-        {lightboxImg && (
-          <div
-            onClick={() => setLightboxImg(null)}
-            className="fixed inset-0 z-[70] bg-[#060608]/92 backdrop-blur-sm flex items-center justify-center p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative max-w-sm w-full bg-[#141417] border border-[#D4AF37]/45 rounded-2xl overflow-hidden shadow-2xl"
+            {/* ===============================================================
+                7. BUKU TAMU & RSVP (UCAPAN DOA)
+            =============================================================== */}
+            <section
+              id="ucapan"
+              className="py-12 px-6 bg-[#141417] border-t border-[#D4AF37]/20 relative z-10"
             >
-              <button
-                type="button"
-                onClick={() => setLightboxImg(null)}
-                aria-label="Tutup Foto"
-                className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-[#0B0B0D]/80 text-[#F3E5AB] border border-[#D4AF37]/45 flex items-center justify-center hover:bg-[#D4AF37] hover:text-[#0B0B0D] transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <div className="w-full aspect-[3/4] bg-[#0B0B0D]">
-                <SafeImage
-                  src={lightboxImg.url}
-                  alt={lightboxImg.caption}
-                  fallbackInitial="N & D"
-                />
+              <div className="text-center mb-7">
+                <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
+                  Buku Tamu & RSVP
+                </p>
+                <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
+                  Kirim Ucapan & Doa
+                </h2>
+                <OrnateDivider />
               </div>
-              <div className="p-3 text-center text-xs text-[#F3E5AB] font-medium">
-                {lightboxImg.caption}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* ===================================================================
-            TOAST NOTIFIKASI EMAS
-        =================================================================== */}
-        {toastMsg && (
-          <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#AA7C11] via-[#F3E5AB] to-[#D4AF37] text-[#0B0B0D] text-xs font-bold shadow-[0_0_25px_rgba(212,175,55,0.5)] whitespace-nowrap">
-            {toastMsg}
+              <form
+                onSubmit={onSubmitFormUcapan}
+                className="bg-[#1A1A1F] border border-[#D4AF37]/35 rounded-3xl p-5 space-y-4 shadow-xl"
+              >
+                <div>
+                  <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
+                    Nama Lengkap
+                  </label>
+                  <input
+                    type="text"
+                    value={formNama}
+                    onChange={(e) => setFormNama(e.target.value)}
+                    placeholder="Masukkan nama Anda..."
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/30 text-xs text-[#F5F0E6] placeholder:text-[#CFC6B4]/40 focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
+                    Konfirmasi Kehadiran
+                  </label>
+                  <select
+                    value={formKehadiran}
+                    onChange={(e) => setFormKehadiran(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/30 text-xs text-[#F5F0E6] focus:outline-none focus:border-[#D4AF37]"
+                  >
+                    <option value="Hadir">Hadir</option>
+                    <option value="Tidak Hadir">Tidak Hadir</option>
+                    <option value="Masih Ragu">Masih Ragu</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
+                    Pesan & Doa Restu
+                  </label>
+                  <textarea
+                    rows="3"
+                    value={formPesan}
+                    onChange={(e) => setFormPesan(e.target.value)}
+                    placeholder="Tuliskan ucapan & doa terbaik untuk mempelai..."
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B0D] border border-[#D4AF37]/30 text-xs text-[#F5F0E6] placeholder:text-[#CFC6B4]/40 focus:outline-none focus:border-[#D4AF37] resize-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="btn-gold-foil w-full py-3 px-5 rounded-xl disabled:opacity-60 text-[#0B0B0D] text-xs font-bold flex items-center justify-center gap-2 transition shadow-md"
+                >
+                  <Send className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">
+                    {isSubmitting ? 'Mengirim...' : 'Kirim Ucapan'}
+                  </span>
+                </button>
+              </form>
+
+              {/* Daftar Ucapan */}
+              <div className="mt-6 space-y-3 max-h-96 overflow-y-auto pr-1">
+                {ucapanList.map((item) => (
+                  <div
+                    key={item.id}
+                    className="bg-[#1A1A1F] border border-[#D4AF37]/25 rounded-2xl p-4 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#F3E5AB]">
+                        {item.nama}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          item.kehadiran === 'Hadir'
+                            ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/50'
+                            : item.kehadiran === 'Tidak Hadir'
+                            ? 'bg-rose-950/80 text-rose-300 border border-rose-700/50'
+                            : 'bg-amber-950/80 text-amber-300 border border-amber-700/50'
+                        }`}
+                      >
+                        {item.kehadiran === 'Hadir' && (
+                          <CheckCircle2 className="w-3 h-3" />
+                        )}
+                        {item.kehadiran === 'Tidak Hadir' && (
+                          <XCircle className="w-3 h-3" />
+                        )}
+                        {item.kehadiran === 'Masih Ragu' && (
+                          <HelpCircle className="w-3 h-3" />
+                        )}
+                        {item.kehadiran}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#CFC6B4] leading-relaxed">
+                      {item.pesan}
+                    </p>
+                    <p className="text-[10px] text-[#CFC6B4]/50">{item.waktu}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* ===============================================================
+                8. FOOTER & WATERMARK BRAND + LINK ORDER WHATSAPP (pb-40)
+            =============================================================== */}
+            <footer className="relative z-10 pt-10 pb-40 px-6 text-center bg-[#0B0B0D] border-t border-[#D4AF37]/20">
+              <div className="mx-auto w-14 h-14 rounded-full border border-[#D4AF37]/50 bg-[#141417] flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(212,175,55,0.2)]">
+                <span className="font-serif-luxury text-base font-bold tracking-widest text-[#F3E5AB]">
+                  {undanganData.mempelai.wanita.inisial}&
+                  {undanganData.mempelai.pria.inisial}
+                </span>
+              </div>
+
+              <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
+                Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila
+                Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.
+              </p>
+              <p className="font-script-luxury text-5xl text-gold-shimmer mt-4">
+                {undanganData.mempelai.panggilanWanita} &{' '}
+                {undanganData.mempelai.panggilanPria}
+              </p>
+              <OrnateDivider />
+
+              {/* Blok Watermark Brand & Tombol WhatsApp Pembuat Undangan */}
+              <div className="mt-4 flex flex-col items-center gap-2.5">
+                <p className="text-[11px] text-[#CFC6B4]/65 flex items-center justify-center gap-1">
+                  <span>Dibuat dengan</span>
+                  <Heart className="w-3 h-3 text-[#D4AF37] fill-[#D4AF37]" />
+                  <span>oleh</span>
+                  <a
+                    href={waOrderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#F3E5AB] font-semibold underline decoration-[#D4AF37]/50 underline-offset-4 hover:text-[#D4AF37] transition"
+                  >
+                    {undanganData.brandPembuat}
+                  </a>
+                </p>
+
+                {/* Tombol CTA Order via WhatsApp */}
+                <a
+                  href={waOrderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#141417] hover:bg-[#D4AF37] border border-[#D4AF37]/45 text-[10px] font-semibold text-[#F3E5AB] hover:text-[#0B0B0D] transition shadow-md"
+                >
+                  <MessageCircle className="w-3 h-3" />
+                  <span>Pesan Undangan Digital</span>
+                </a>
+              </div>
+            </footer>
+
+            {/* ===============================================================
+                9. TOMBOL MUSIK MELAYANG (MUNGIL DI POJOK KANAN BAWAH)
+            =============================================================== */}
+            {isOpened && (
+              <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-full max-w-[430px] px-4 pointer-events-none flex items-center justify-end">
+                <div className="relative pointer-events-auto">
+                  {/* Efek gelombang berdenyut saat musik sedang diputar */}
+                  {isPlaying && (
+                    <span className="absolute inset-0 rounded-full bg-[#D4AF37]/50 animate-ping" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={toggleMusic}
+                    aria-label={isPlaying ? 'Jeda Musik' : 'Putar Musik'}
+                    className={`relative w-11 h-11 rounded-full bg-gradient-to-br from-[#F3E5AB] via-[#D4AF37] to-[#AA7C11] text-[#0B0B0D] shadow-[0_0_20px_rgba(212,175,55,0.5)] flex items-center justify-center border-2 border-[#F3E5AB] transition ${
+                      isPlaying ? 'animate-spin-slow' : ''
+                    }`}
+                  >
+                    {isPlaying ? (
+                      <Music className="w-5 h-5" />
+                    ) : (
+                      <VolumeX className="w-5 h-5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ===============================================================
+                10. BOTTOM NAVIGATION BAR (6 MENU)
+            =============================================================== */}
+            {isOpened && (
+              <nav className="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-20px)] max-w-[410px] bg-[#141417]/90 backdrop-blur-lg border border-[#D4AF37]/40 rounded-2xl px-1.5 py-2 shadow-2xl">
+                <ul className="grid grid-cols-6 gap-0.5">
+                  {[
+                    { id: 'home', label: 'Home', icon: Home },
+                    { id: 'mempelai', label: 'Mempelai', icon: Users },
+                    { id: 'acara', label: 'Acara', icon: Calendar },
+                    { id: 'galeri', label: 'Galeri', icon: ImageIcon },
+                    { id: 'hadiah', label: 'Hadiah', icon: Gift },
+                    { id: 'ucapan', label: 'Ucapan', icon: MessageCircle },
+                  ].map((nav) => {
+                    const IconComp = nav.icon;
+                    const isActive = activeSection === nav.id;
+                    return (
+                      <li key={nav.id}>
+                        <button
+                          type="button"
+                          onClick={() => scrollToSection(nav.id)}
+                          className={`w-full py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 transition ${
+                            isActive
+                              ? 'bg-[#D4AF37]/25 text-[#F3E5AB]'
+                              : 'text-[#CFC6B4]/75 hover:text-[#F3E5AB]'
+                          }`}
+                        >
+                          <IconComp className="w-3.5 h-3.5" />
+                          <span className="text-[9px] font-medium">
+                            {nav.label}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+            )}
+
+            {/* ===============================================================
+                MODAL LIGHTBOX GALERI FOTO
+            =============================================================== */}
+            {lightboxImg && (
+              <div
+                onClick={() => setLightboxImg(null)}
+                className="fixed inset-0 z-[70] bg-[#060608]/92 backdrop-blur-sm flex items-center justify-center p-4"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="relative max-w-sm w-full bg-[#141417] border border-[#D4AF37]/45 rounded-2xl overflow-hidden shadow-2xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setLightboxImg(null)}
+                    aria-label="Tutup Foto"
+                    className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-[#0B0B0D]/80 text-[#F3E5AB] border border-[#D4AF37]/45 flex items-center justify-center hover:bg-[#D4AF37] hover:text-[#0B0B0D] transition"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <div className="w-full aspect-[3/4] bg-[#0B0B0D]">
+                    <SafeImage
+                      src={lightboxImg.url}
+                      alt={lightboxImg.caption}
+                      fallbackInitial="N & D"
+                    />
+                  </div>
+                  <div className="p-3 text-center text-xs text-[#F3E5AB] font-medium">
+                    {lightboxImg.caption}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
+
+      {/* =====================================================================
+          TOAST NOTIFIKASI EMAS (AKTIF DI UNDANGAN MAUPUN HALAMAN GENERATOR)
+      ===================================================================== */}
+      {toastMsg && (
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-full bg-gradient-to-r from-[#AA7C11] via-[#F3E5AB] to-[#D4AF37] text-[#0B0B0D] text-xs font-bold shadow-[0_0_25px_rgba(212,175,55,0.5)] whitespace-nowrap">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }
