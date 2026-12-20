@@ -23,8 +23,21 @@ import {
   Image as ImageIcon,
   Upload,
 } from 'lucide-react';
-const Instagram = ({ size = 16, className = "" }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+
+// Komponen ikon Instagram custom (SVG) agar aman dari perubahan versi lucide-react
+const Instagram = ({ size = 16, className = '' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
     <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
     <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
     <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
@@ -44,8 +57,11 @@ const undanganData = {
   // Set false sebelum deploy ke klien asli agar bar tombol demo tidak tampil
   tampilkanDemoToggle: true,
 
-  // Watermark nama jasa pembuat undangan di bagian footer
-  brandPembuat: 'Nama Jasa Kamu',
+  // Identitas brand & WhatsApp pembuat undangan (format 62 tanpa angka 0 di depan)
+  brandPembuat: 'AbdySetyo Digital',
+  waPembuat: '6285656050540',
+  pesanWaPembuat:
+    'Halo AbdySetyo Digital, saya tertarik pesan undangan digital seperti tema Black & Gold ini.',
 
   // Konfigurasi Musik Latar (letakkan file perfect.mp3 di folder public/ pada Vite)
   musik: {
@@ -534,9 +550,7 @@ export default function App() {
   const fileInputRef = useRef(null);
   const pianoEngineRef = useRef(null);
   const [audioSrc, setAudioSrc] = useState(undanganData.musik.src);
-  const [audioLabel, setAudioLabel] = useState(undanganData.musik.judul);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [usingFallbackPiano, setUsingFallbackPiano] = useState(false);
 
   // State Live Countdown
   const [countdown, setCountdown] = useState({
@@ -562,6 +576,11 @@ export default function App() {
 
   // State Navigasi Bawah Aktif
   const [activeSection, setActiveSection] = useState('home');
+
+  // Link WhatsApp otomatis ke AbdySetyo Digital dengan teks pesan siap kirim
+  const waOrderUrl = `https://wa.me/${undanganData.waPembuat}?text=${encodeURIComponent(
+    undanganData.pesanWaPembuat
+  )}`;
 
   // Inisialisasi piano engine cadangan sekali
   useEffect(() => {
@@ -647,7 +666,6 @@ export default function App() {
       try {
         await audio.play();
         if (pianoEngineRef.current) pianoEngineRef.current.stop();
-        setUsingFallbackPiano(false);
         setIsPlaying(true);
         return;
       } catch (err) {
@@ -655,7 +673,6 @@ export default function App() {
       }
     }
     if (pianoEngineRef.current && pianoEngineRef.current.start()) {
-      setUsingFallbackPiano(true);
       setIsPlaying(true);
     }
   };
@@ -680,8 +697,6 @@ export default function App() {
     if (!file) return;
     const blobUrl = URL.createObjectURL(file);
     setAudioSrc(blobUrl);
-    setAudioLabel(file.name.replace(/\.[^/.]+$/, ''));
-    setUsingFallbackPiano(false);
     if (pianoEngineRef.current) pianoEngineRef.current.stop();
 
     setTimeout(async () => {
@@ -994,7 +1009,7 @@ export default function App() {
           <div className="relative z-10 mt-9 space-y-2 flex flex-col items-center">
             <div className="w-14 h-14 rounded-full border border-[#D4AF37]/70 bg-[#0B0B0D]/75 backdrop-blur-sm flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.3)] mb-1">
               <span className="font-serif-luxury text-base font-bold tracking-widest text-[#F3E5AB]">
-                {undanganData.mempelai.wanita.inisial}&amp;
+                {undanganData.mempelai.wanita.inisial}&
                 {undanganData.mempelai.pria.inisial}
               </span>
             </div>
@@ -1002,7 +1017,7 @@ export default function App() {
               The Wedding Of
             </p>
             <h1 className="font-script-luxury text-6xl text-gold-shimmer leading-tight py-1 drop-shadow-md">
-              {undanganData.mempelai.panggilanWanita} &amp;{' '}
+              {undanganData.mempelai.panggilanWanita} &{' '}
               {undanganData.mempelai.panggilanPria}
             </h1>
             <p className="text-xs tracking-[0.28em] uppercase text-[#F3E5AB] font-semibold">
@@ -1062,7 +1077,7 @@ export default function App() {
                     <div className="w-full h-full bg-gradient-to-b from-[#1A1A1F] to-[#0B0B0D] flex flex-col items-center justify-center p-4">
                       <Sparkles className="w-5 h-5 text-[#D4AF37] mb-2" />
                       <span className="font-script-luxury text-6xl text-gold-shimmer">
-                        {undanganData.mempelai.wanita.inisial} &amp;{' '}
+                        {undanganData.mempelai.wanita.inisial} &{' '}
                         {undanganData.mempelai.pria.inisial}
                       </span>
                       <span className="text-[10px] uppercase tracking-[0.32em] text-[#CFC6B4] mt-3">
@@ -1078,7 +1093,7 @@ export default function App() {
           {/* Salam Pembuka & Kutipan QS. Ar-Rum Ayat 21 */}
           <div className="relative z-10 mt-7 space-y-3 animate-fade-up-safe">
             <p className="font-serif-luxury italic text-2xl text-[#F3E5AB]">
-              Assalamu&apos;alaikum Wr. Wb.
+              Assalamu'alaikum Wr. Wb.
             </p>
             <p className="text-xs text-[#CFC6B4] leading-relaxed max-w-xs mx-auto">
               Dengan memohon rahmat dan ridho Allah SWT, kami mengundang
@@ -1091,11 +1106,11 @@ export default function App() {
               <CornerFlourish position="tl" size="w-10 h-10" opacity="opacity-60" />
               <CornerFlourish position="br" size="w-10 h-10" opacity="opacity-60" />
               <p className="text-xs italic text-[#F5F0E6]/90 leading-relaxed relative z-10">
-                &ldquo;Di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan
+                “Di antara tanda-tanda kebesaran-Nya ialah Dia menciptakan
                 pasangan hidup bagimu agar kamu menemukan ketenteraman, serta
                 menumbuhkan rasa kasih dan sayang di antara kalian. Sungguh,
                 pada hal itu terdapat pelajaran bagi orang-orang yang
-                berpikir.&rdquo;
+                berpikir.”
               </p>
               <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#D4AF37] mt-3 relative z-10">
                 — QS. Ar-Rum : 21 —
@@ -1193,7 +1208,7 @@ export default function App() {
                 {undanganData.mempelai.wanita.keteranganOrtu}
                 <br />
                 <span className="text-[#F5F0E6] font-medium">
-                  {undanganData.mempelai.wanita.namaAyah} &amp;{' '}
+                  {undanganData.mempelai.wanita.namaAyah} &{' '}
                   {undanganData.mempelai.wanita.namaIbu}
                 </span>
               </p>
@@ -1212,7 +1227,7 @@ export default function App() {
 
             {/* Simbol "&" Emas */}
             <div className="text-center font-script-luxury text-5xl text-gold-shimmer">
-              &amp;
+              &
             </div>
 
             {/* Kartu Mempelai Pria */}
@@ -1246,7 +1261,7 @@ export default function App() {
                 {undanganData.mempelai.pria.keteranganOrtu}
                 <br />
                 <span className="text-[#F5F0E6] font-medium">
-                  {undanganData.mempelai.pria.namaAyah} &amp;{' '}
+                  {undanganData.mempelai.pria.namaAyah} &{' '}
                   {undanganData.mempelai.pria.namaIbu}
                 </span>
               </p>
@@ -1274,7 +1289,7 @@ export default function App() {
               Rangkaian Acara
             </p>
             <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-              Waktu &amp; Lokasi
+              Waktu & Lokasi
             </h2>
             <OrnateDivider />
           </div>
@@ -1503,10 +1518,10 @@ export default function App() {
         >
           <div className="text-center mb-7">
             <p className="text-[11px] uppercase tracking-[0.32em] text-[#D4AF37]">
-              Buku Tamu &amp; RSVP
+              Buku Tamu & RSVP
             </p>
             <h2 className="font-serif-luxury text-3xl font-semibold text-[#F5F0E6] mt-1">
-              Kirim Ucapan &amp; Doa
+              Kirim Ucapan & Doa
             </h2>
             <OrnateDivider />
           </div>
@@ -1546,7 +1561,7 @@ export default function App() {
 
             <div>
               <label className="block text-xs font-medium text-[#CFC6B4] mb-1.5">
-                Pesan &amp; Doa Restu
+                Pesan & Doa Restu
               </label>
               <textarea
                 rows="3"
@@ -1612,12 +1627,12 @@ export default function App() {
         </section>
 
         {/* ===================================================================
-            8. FOOTER & WATERMARK JASA
+            8. FOOTER & WATERMARK BRAND + LINK ORDER WHATSAPP (pb-40)
         =================================================================== */}
-        <footer className="relative z-10 pt-10 pb-28 px-6 text-center bg-[#0B0B0D] border-t border-[#D4AF37]/20">
+        <footer className="relative z-10 pt-10 pb-40 px-6 text-center bg-[#0B0B0D] border-t border-[#D4AF37]/20">
           <div className="mx-auto w-14 h-14 rounded-full border border-[#D4AF37]/50 bg-[#141417] flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(212,175,55,0.2)]">
             <span className="font-serif-luxury text-base font-bold tracking-widest text-[#F3E5AB]">
-              {undanganData.mempelai.wanita.inisial}&amp;
+              {undanganData.mempelai.wanita.inisial}&
               {undanganData.mempelai.pria.inisial}
             </span>
           </div>
@@ -1627,35 +1642,47 @@ export default function App() {
             Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu.
           </p>
           <p className="font-script-luxury text-5xl text-gold-shimmer mt-4">
-            {undanganData.mempelai.panggilanWanita} &amp;{' '}
+            {undanganData.mempelai.panggilanWanita} &{' '}
             {undanganData.mempelai.panggilanPria}
           </p>
           <OrnateDivider />
-          <p className="text-[11px] text-[#CFC6B4]/65 mt-4 flex items-center justify-center gap-1">
-            <span>Dibuat dengan</span>
-            <Heart className="w-3 h-3 text-[#D4AF37] fill-[#D4AF37]" />
-            <span>oleh</span>
-            <span className="text-[#F3E5AB] font-semibold">
-              {undanganData.brandPembuat}
-            </span>
-          </p>
+
+          {/* Blok Watermark Brand & Tombol WhatsApp Pembuat Undangan */}
+          <div className="mt-4 flex flex-col items-center gap-2.5">
+            <p className="text-[11px] text-[#CFC6B4]/65 flex items-center justify-center gap-1">
+              <span>Dibuat dengan</span>
+              <Heart className="w-3 h-3 text-[#D4AF37] fill-[#D4AF37]" />
+              <span>oleh</span>
+              <a
+                href={waOrderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#F3E5AB] font-semibold underline decoration-[#D4AF37]/50 underline-offset-4 hover:text-[#D4AF37] transition"
+              >
+                {undanganData.brandPembuat}
+              </a>
+            </p>
+
+            {/* Tombol CTA Order via WhatsApp */}
+            <a
+              href={waOrderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#141417] hover:bg-[#D4AF37] border border-[#D4AF37]/45 text-[10px] font-semibold text-[#F3E5AB] hover:text-[#0B0B0D] transition shadow-md"
+            >
+              <MessageCircle className="w-3 h-3" />
+              <span>Pesan Undangan Digital</span>
+            </a>
+          </div>
         </footer>
 
         {/* ===================================================================
-            9. TOMBOL MUSIK MELAYANG + PILL NAMA LAGU ("Perfect - Ed Sheeran")
+            9. TOMBOL MUSIK MELAYANG (TANPA PILL JUDUL LAGU AGAR TIDAK NUTUPI FOOTER)
         =================================================================== */}
         {isOpened && (
-          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-full max-w-[430px] px-4 pointer-events-none flex items-center justify-end gap-2">
-            <div className="pointer-events-auto px-3 py-1.5 rounded-full bg-[#141417]/90 backdrop-blur-md border border-[#D4AF37]/40 text-[10px] font-medium text-[#F3E5AB] shadow-lg flex items-center gap-1.5 max-w-[200px]">
-              <span className="truncate">{audioLabel}</span>
-              {usingFallbackPiano && (
-                <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/20 text-[9px] text-[#D4AF37] shrink-0">
-                  Piano
-                </span>
-              )}
-            </div>
-
+          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-full max-w-[430px] px-4 pointer-events-none flex items-center justify-end">
             <div className="relative pointer-events-auto">
+              {/* Efek gelombang berdenyut saat musik sedang diputar */}
               {isPlaying && (
                 <span className="absolute inset-0 rounded-full bg-[#D4AF37]/50 animate-ping" />
               )}
