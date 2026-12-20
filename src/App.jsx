@@ -555,7 +555,7 @@ function createRomanticPianoEngine() {
 /**
  * ============================================================================
  * 5. HALAMAN KHUSUS PEMBUAT LINK NAMA TAMU (AKSES VIA `?kirim=1`)
- * Memudahkan klien membuat link unik dan mengirim undangan ke banyak tamu via WA.
+ * Daftar tamu, template pesan, & status terkirim otomatis tersimpan di browser.
  * ============================================================================
  */
 function GeneratorLinkTamu({ showToast }) {
@@ -572,15 +572,43 @@ function GeneratorLinkTamu({ showToast }) {
 
   const TEMPLATE_SANTAI = `Halo *[NAMA]*! ✨\n\nInsyaAllah kami (*${pasangan}*) akan melangsungkan pernikahan pada *${undanganData.tanggalTampil}*.\n\nYuk intip detail acara dan lokasinya di undangan digital kami:\n[LINK]\n\nBesar harapan kami kamu bisa hadir meramaikan hari bahagia kami ya. Mohon doa restunya! 🙏💛`;
 
-  // State input daftar nama tamu (1 baris = 1 nama)
-  const [daftarTeksTamu, setDaftarTeksTamu] = useState(
-    'Bapak Raka & Keluarga\nMbak Sinta\nMas Budi Santoso'
-  );
-  const [gayaTeks, setGayaTeks] = useState('formal');
-  const [templatePesan, setTemplatePesan] = useState(TEMPLATE_FORMAL);
-
-  // Simpan status tamu yang sudah dikirimi/disalin di localStorage agar tidak lupa
+  // Kunci penyimpanan otomatis di browser (localStorage)
+  const STORAGE_LIST_KEY = 'abdysetyo_daftar_tamu_v1';
+  const STORAGE_TEMPLATE_KEY = 'abdysetyo_template_pesan_v1';
+  const STORAGE_GAYA_KEY = 'abdysetyo_gaya_teks_v1';
   const STORAGE_SENT_KEY = 'abdysetyo_tamu_terkirim_v1';
+
+  // Muat daftar nama tamu terakhir yang tersimpan di browser
+  const [daftarTeksTamu, setDaftarTeksTamu] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_LIST_KEY);
+      return saved !== null
+        ? saved
+        : 'Bapak Raka & Keluarga\nMbak Sinta\nMas Budi Santoso';
+    } catch {
+      return 'Bapak Raka & Keluarga\nMbak Sinta\nMas Budi Santoso';
+    }
+  });
+
+  // Muat gaya bahasa & template pesan terakhir dari browser
+  const [gayaTeks, setGayaTeks] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_GAYA_KEY) || 'formal';
+    } catch {
+      return 'formal';
+    }
+  });
+
+  const [templatePesan, setTemplatePesan] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_TEMPLATE_KEY);
+      return saved !== null ? saved : TEMPLATE_FORMAL;
+    } catch {
+      return TEMPLATE_FORMAL;
+    }
+  });
+
+  // Muat status tamu yang sudah dikirimi/disalin dari browser
   const [sudahDikirim, setSudahDikirim] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_SENT_KEY);
@@ -589,6 +617,25 @@ function GeneratorLinkTamu({ showToast }) {
       return {};
     }
   });
+
+  // Auto-save daftar nama tamu setiap kali diketik atau diubah
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LIST_KEY, daftarTeksTamu);
+    } catch {
+      // Abaikan jika browser membatasi localStorage
+    }
+  }, [daftarTeksTamu]);
+
+  // Auto-save gaya bahasa & teks kata pengantar setiap kali diubah
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_GAYA_KEY, gayaTeks);
+      localStorage.setItem(STORAGE_TEMPLATE_KEY, templatePesan);
+    } catch {
+      // Abaikan jika browser membatasi localStorage
+    }
+  }, [gayaTeks, templatePesan]);
 
   // Ubah isi textarea menjadi array nama tamu yang bersih dari baris kosong
   const daftarTamu = daftarTeksTamu
@@ -698,7 +745,10 @@ function GeneratorLinkTamu({ showToast }) {
           {daftarTeksTamu.trim() !== '' && (
             <button
               type="button"
-              onClick={() => setDaftarTeksTamu('')}
+              onClick={() => {
+                setDaftarTeksTamu('');
+                showToast('Daftar tamu dibersihkan');
+              }}
               className="inline-flex items-center gap-1 text-[10px] text-rose-300 hover:text-rose-200 transition"
             >
               <Trash2 className="w-3 h-3" />
@@ -707,7 +757,7 @@ function GeneratorLinkTamu({ showToast }) {
           )}
         </div>
         <p className="text-[11px] text-[#CFC6B4] leading-relaxed">
-          Ketik atau <span className="italic">paste</span> daftar tamu di bawah ini. Pisahkan tiap nama dengan baris baru (tekan <span className="text-[#F3E5AB] font-semibold">Enter</span>).
+          Ketik atau <span className="italic">paste</span> daftar tamu di bawah ini. Pisahkan tiap nama dengan baris baru (tekan <span className="text-[#F3E5AB] font-semibold">Enter</span>). Daftar otomatis tersimpan di browser.
         </p>
         <textarea
           rows="5"
