@@ -21,7 +21,6 @@ import {
   XCircle,
   Clock,
   Image as ImageIcon,
-  Upload,
 } from 'lucide-react';
 
 // Komponen ikon Instagram custom (SVG) agar aman dari perubahan versi lucide-react
@@ -63,13 +62,13 @@ const undanganData = {
   pesanWaPembuat:
     'Halo AbdySetyo Digital, saya tertarik pesan undangan digital seperti tema Black & Gold ini.',
 
-  // Konfigurasi Musik Latar (letakkan file perfect.mp3 di folder public/ pada Vite)
+  // Konfigurasi Musik Latar (file perfect.mp3 berada di folder public/)
   musik: {
     judul: 'Perfect - Ed Sheeran',
     src: '/perfect.mp3',
   },
 
-  // Target waktu acara (3 bulan dari Des 2026 -> 28 Maret 2027, zona WIB +07:00)
+  // Target waktu acara (28 Maret 2027, zona WIB +07:00)
   tanggalTargetISO: '2027-03-28T08:00:00+07:00',
   tanggalTampil: 'Minggu, 28 Maret 2027',
   tanggalAngka: '28 . 03 . 2027',
@@ -426,7 +425,7 @@ function OrnateDivider() {
   );
 }
 
-// Partikel Debu Emas Melayang (z-0 di belakang konten)
+// Partikel Debu Emas Melayang (z-[55] agar muncul di atas cover & isi undangan tanpa menghalangi klik)
 const DUST_PARTICLES = [
   { left: '8%', size: 3, duration: 11, delay: 0 },
   { left: '19%', size: 2, duration: 14, delay: 2 },
@@ -462,7 +461,7 @@ function GoldDustParticles() {
 /**
  * ============================================================================
  * 4. GENERATOR PIANO ROMANTIS CADANGAN (WEB AUDIO API)
- * Digunakan otomatis jika file `/perfect.mp3` belum diletakkan di folder public/
+ * Digunakan otomatis jika file `/perfect.mp3` gagal dimuat
  * ============================================================================
  */
 function createRomanticPianoEngine() {
@@ -545,11 +544,9 @@ export default function App() {
   // State nama tamu otomatis dari parameter URL `?to=`
   const [namaTamu, setNamaTamu] = useState('Tamu Undangan');
 
-  // State Musik Latar (MP3 asli + Tes MP3 lokal + Piano Cadangan)
+  // State Musik Latar (MP3 asli + Piano Cadangan)
   const audioRef = useRef(null);
-  const fileInputRef = useRef(null);
   const pianoEngineRef = useRef(null);
-  const [audioSrc, setAudioSrc] = useState(undanganData.musik.src);
   const [isPlaying, setIsPlaying] = useState(false);
 
   // State Live Countdown
@@ -669,7 +666,7 @@ export default function App() {
         setIsPlaying(true);
         return;
       } catch (err) {
-        // Jika /perfect.mp3 belum ada, jalankan piano romantis cadangan
+        // Jika /perfect.mp3 gagal dimuat, jalankan piano romantis cadangan
       }
     }
     if (pianoEngineRef.current && pianoEngineRef.current.start()) {
@@ -689,28 +686,6 @@ export default function App() {
     } else {
       startAudio();
     }
-  };
-
-  // Handler upload file MP3 lokal dari tombol "🎵 Tes MP3"
-  const handleLocalMp3Upload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const blobUrl = URL.createObjectURL(file);
-    setAudioSrc(blobUrl);
-    if (pianoEngineRef.current) pianoEngineRef.current.stop();
-
-    setTimeout(async () => {
-      if (audioRef.current) {
-        try {
-          audioRef.current.load();
-          await audioRef.current.play();
-          setIsPlaying(true);
-          showToast(`Memutar: ${file.name}`);
-        } catch (err) {
-          showToast('File MP3 siap! Klik tombol musik untuk memutar.');
-        }
-      }
-    }, 100);
   };
 
   // 5. Buka Cover Undangan & Mulai Putar Musik
@@ -920,28 +895,19 @@ export default function App() {
         }}
       />
 
-      {/* Elemen Audio Latar Tersembunyi */}
-      <audio ref={audioRef} src={audioSrc} loop preload="none" />
+      {/* Elemen Audio Latar Tersembunyi (langsung putar /perfect.mp3) */}
+      <audio ref={audioRef} src={undanganData.musik.src} loop preload="none" />
 
-      {/* Input File MP3 Tersembunyi untuk Tombol Tes MP3 */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="audio/*"
-        onChange={handleLocalMp3Upload}
-        className="hidden"
-      />
-
-      {/* Partikel Debu Emas Melayang (z-0 di belakang konten) */}
+      {/* Partikel Debu Emas Melayang (z-[55]) */}
       <GoldDustParticles />
 
       {/* =====================================================================
           FRAME MOBILE-FIRST (MAX 430PX DI DESKTOP DENGAN BINGKAI EMAS)
       ===================================================================== */}
       <div className="relative z-10 max-w-[430px] mx-auto min-h-screen bg-[#0B0B0D] text-[#F5F0E6] font-sans-luxury shadow-2xl sm:border-x sm:border-[#D4AF37]/25 overflow-x-hidden">
-        {/* Bar Kontrol Demo Melayang di Pojok Kiri Atas */}
+        {/* Tombol Demo Ganti Mode Paket (Dengan Foto / Tanpa Foto) */}
         {undanganData.tampilkanDemoToggle && (
-          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-full max-w-[430px] px-3 pointer-events-none flex items-center gap-1.5">
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-full max-w-[430px] px-3 pointer-events-none flex items-center">
             <button
               type="button"
               onClick={() => {
@@ -956,16 +922,6 @@ export default function App() {
             >
               <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Mode: {pakaiFoto ? 'Dengan Foto' : 'Tanpa Foto'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-[#141417]/90 hover:bg-[#1A1A1F] text-[#F3E5AB] backdrop-blur-md border border-[#D4AF37]/45 shadow-lg transition"
-              title="Uji putar file perfect.mp3 dari laptop Anda"
-            >
-              <Upload className="w-3 h-3 text-[#D4AF37]" />
-              <span>🎵 Tes MP3</span>
             </button>
           </div>
         )}
@@ -1677,7 +1633,7 @@ export default function App() {
         </footer>
 
         {/* ===================================================================
-            9. TOMBOL MUSIK MELAYANG (TANPA PILL JUDUL LAGU AGAR TIDAK NUTUPI FOOTER)
+            9. TOMBOL MUSIK MELAYANG (MUNGIL DI POJOK KANAN BAWAH)
         =================================================================== */}
         {isOpened && (
           <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-40 w-full max-w-[430px] px-4 pointer-events-none flex items-center justify-end">
