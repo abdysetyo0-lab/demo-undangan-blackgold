@@ -440,7 +440,7 @@ const DUST_PARTICLES = [
 
 function GoldDustParticles() {
   return (
-    <div className="fixed inset-0 max-w-[430px] mx-auto pointer-events-none overflow-hidden z-0">
+    <div className="fixed inset-0 max-w-[430px] mx-auto pointer-events-none overflow-hidden z-[55]">
       {DUST_PARTICLES.map((p, i) => (
         <span
           key={i}
